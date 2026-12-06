@@ -1,0 +1,31 @@
+<?php
+/** Instalasi CLI untuk database KOSONG. Tidak pernah drop/migrasi data. */
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../config/config.php';
+try {
+    $db = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', env('DB_HOST','127.0.0.1'), env('DB_PORT','3306'), env('DB_NAME','absensi_lite')), env('DB_USER'), env('DB_PASS'), [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES=>false]);
+    if ($db->query('SHOW TABLES')->fetchColumn() !== false) {
+        throw new RuntimeException('Database tidak kosong. Installer menolak mengubah data. Gunakan database baru.');
+    }
+    fwrite(STDOUT, 'Username Owner: ');
+    $username = trim((string) fgets(STDIN));
+    fwrite(STDOUT, 'Email Owner: ');
+    $email = trim((string) fgets(STDIN));
+    fwrite(STDOUT, "Password Owner (minimal 12 karakter; input terlihat, gunakan terminal privat): ");
+    $password = rtrim((string) fgets(STDIN), "\r\n");
+    if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/D', $username) || strlen($email)>150 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password)<12 || strlen($password)>72) {
+        throw new RuntimeException('Username/email/password tidak valid. Tidak ada tabel dibuat.');
+    }
+    $sql = preg_replace('/^--.*$/m', '', file_get_contents(__DIR__.'/schema.sql'));
+    foreach (explode(';', $sql) as $statement) {
+        if (trim($statement) !== '') { $db->exec($statement); }
+    }
+    $stmt = $db->prepare('INSERT INTO users (role_id,name,username,email,password_hash) VALUES (1,?,?,?,?)');
+    $stmt->execute([$username, $username, $email, password_hash($password, PASSWORD_DEFAULT)]);
+    unset($password);
+    fwrite(STDOUT, "Instalasi selesai. Login menggunakan akun Owner yang baru dibuat.\n");
+} catch (Throwable $error) {
+    fwrite(STDERR, "Instalasi gagal: " . $error->getMessage() . "\nDDL MySQL tidak dapat di-rollback. Jika parsial, periksa database dan gunakan database kosong baru.\n");
+    exit(1);
+}

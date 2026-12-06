@@ -1,0 +1,9 @@
+.cache/
+node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+**/storage/rate_limits/*.json
+**/storage/*.log
+*.sql.gz
+*.bak
