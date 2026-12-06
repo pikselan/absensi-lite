@@ -4,6 +4,8 @@ PHP Native server-rendered, PDO MySQL prepared statements asli, Tailwind CDN, Va
 
 ## Struktur
 
+Seluruh file aplikasi berada langsung di root repository (lokasi `index.php`). Folder `firmware_esp32/` terpisah untuk tahap firmware dan diblokir dari akses HTTP.
+
 - `config/`: environment, session/error handler, PDO.
 - `includes/`: RBAC, layout, validasi, CSRF, helper, rate limiter.
 - Halaman root: login/logout, dashboard, anggota, RFID, perangkat, riwayat, laporan, pengaturan, pengguna, audit.

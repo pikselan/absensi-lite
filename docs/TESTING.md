@@ -15,7 +15,7 @@ Pengujian yang benar-benar dijalankan:
 
 ## Menjalankan ulang pada mesin PHP native
 
-Dari folder `aplikasi absensi`:
+Dari root aplikasi/repository (lokasi `index.php`):
 
 ```sh
 find . -name '*.php' -print0 | xargs -0 -n1 php -l
@@ -37,3 +37,10 @@ php tests/integration.php
 Script membuat skema dan fixture uji, memeriksa check-in, retry idempoten, konflik ID, satu check-in per hari, jendela duplikat, kartu asing/nonaktif, anggota nonaktif, check-out dan UID invalid. Data uji dipertahankan agar bisa diperiksa. Untuk mengulang, gunakan DB uji kosong baru. Jangan menjalankan installer sebelum integration script karena script membutuhkan DB kosong.
 
 Sesudah integrasi lulus, lakukan checklist deployment di DEPLOYMENT.md termasuk pengiriman scan bersamaan dengan beberapa proses, retry setelah timeout, dan uji browser per role. Uji minimal satu MySQL/MariaDB target serta PHP versi produksi, bukan hanya WebAssembly.
+
+## Verifikasi setelah pemindahan aplikasi ke root repository
+
+- Seluruh 39 file aplikasi dipindahkan lengkap; hash kode aplikasi tetap sama. Perubahan isi hanya pada dokumentasi dan aturan akses folder firmware.
+- 69 path include/require PHP berbasis `__DIR__` berhasil diverifikasi pada lokasi baru.
+- Lint 29 file PHP, 19 pemeriksaan unit, 12 guard API, dan sintaks JavaScript dijalankan ulang dari root dan lulus menggunakan runtime PHP WebAssembly.
+- Aturan Apache serta contoh Nginx kini menolak akses ke `firmware_esp32/`. Penerapan aturan pada web server nyata dan integrasi MySQL masih belum diuji di sandbox.

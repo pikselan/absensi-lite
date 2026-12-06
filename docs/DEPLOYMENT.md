@@ -12,16 +12,16 @@
 
 1. Backup database, `.env`, serta konfigurasi web server lama sebelum mengganti aplikasi. Simpan backup di luar document root, akses terbatas. Uji restore di database terpisah.
 2. Buat database kosong dengan utf8mb4. Buat user instalasi yang hanya berhak pada database tersebut. **Jangan menjalankan installer pada database produksi yang sudah berisi tabel.**
-3. Salin folder `aplikasi absensi` ke path aplikasi, misalnya `/var/www/absensi`. Folder firmware tidak dipublikasikan.
+3. Salin isi root repository ke path aplikasi, misalnya `/var/www/absensi` (file `index.php` langsung di path tersebut), termasuk `.htaccess`. Jangan menyalin `.git`, `.cache`, `.env` lokal, atau backup ke server publik; pertahankan `.env` produksi yang sudah ada. Folder `firmware_esp32/` sebaiknya tidak ikut paket deploy; jika ada di server, wajib diblokir dari HTTP.
 4. `cp .env.example .env`; isi DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS; pilih APP_TIMEZONE. `APP_ENV=production`, `APP_DEBUG=0`.
 5. `chmod 640 .env`; pemilik deploy, grup PHP-FPM. Kode read-only bagi web worker, hanya `storage/rate_limits` writable (`chmod 700`, pemilik web worker). Jangan gunakan chmod 777.
-6. Dari folder aplikasi: `php database/install.php`. Installer meminta akun Owner, memvalidasi input, dan menolak database tidak kosong. Input password terlihat: gunakan terminal privat. DDL MySQL tidak atomik; bila gagal parsial, inspeksi database uji dan gunakan database kosong baru, jangan menghapus data produksi.
+6. Dari root aplikasi (lokasi `index.php`): `php database/install.php`. Installer meminta akun Owner, memvalidasi input, dan menolak database tidak kosong. Input password terlihat: gunakan terminal privat. DDL MySQL tidak atomik; bila gagal parsial, inspeksi database uji dan gunakan database kosong baru, jangan menghapus data produksi.
 7. Setelah instalasi, gunakan akun DB runtime dengan SELECT, INSERT, UPDATE pada database aplikasi; tidak perlu DROP/ALTER/CREATE. Installer bukan migrator. Untuk perubahan skema berikutnya gunakan migrasi terencana dan backup.
 8. Tentukan zona waktu website di Pengaturan **sebelum transaksi pertama**. Waktu tersimpan sebagai DATETIME zona sistem terpilih. Setelah ada transaksi, perubahan zona waktu ditolak untuk menghindari kerusakan interpretasi histori; migrasi zona waktu butuh konversi data terencana. Jendela jam hanya mendukung hari yang sama, tidak melewati tengah malam, tidak tumpang-tindih.
 
 ## Apache
 
-DocumentRoot `/var/www/absensi`, `AllowOverride All`, `Require all granted`. Aktifkan rewrite dan PHP-FPM. `.htaccess` yang disertakan menolak akses internal/dotfiles serta memetakan endpoint tanpa `.php`. Gunakan virtual host HTTPS; redirect HTTP ke HTTPS di virtual host terpisah. Jangan melayani aplikasi dari root repository.
+DocumentRoot `/var/www/absensi`, `AllowOverride All`, `Require all granted`. Aktifkan rewrite dan PHP-FPM. `.htaccess` yang disertakan menolak akses internal/dotfiles serta memetakan endpoint tanpa `.php`. Gunakan virtual host HTTPS; redirect HTTP ke HTTPS di virtual host terpisah. Document root kini menunjuk root aplikasi/repository (lokasi `index.php`), bukan subfolder lama. Pastikan `.git`, direktori internal, dan `firmware_esp32/` diblokir dari HTTP.
 
 ## Nginx + PHP-FPM
 
@@ -37,7 +37,7 @@ server {
     client_max_body_size 1m;
 
     location ~ /\. { deny all; }
-    location ~ ^/(config|includes|src|database|storage|docs|tests)(/|$) { deny all; }
+    location ~ ^/(config|includes|src|database|storage|docs|tests|firmware_esp32)(/|$) { deny all; }
     location ~ ^/api/(bootstrap|device_auth)\.php$ { deny all; }
     location ~* \.(sql|log|bak|ini|md)$ { deny all; }
 
@@ -69,7 +69,7 @@ Reverse proxy: default `TRUST_PROXY=0`. Hanya aktifkan jika origin dibatasi fire
 - Uji jendela jam, keterlambatan, hanya satu check-in/out/hari, dan duplikat lintas kartu milik anggota sama.
 - Heartbeat setiap 60 detik: online; hentikan >180 detik: offline. Health/scan ikut memperbarui last seen.
 - Cocokkan tanggal/waktu record, dashboard, filter, rekap dan CSV. Coba nama `=1+1` untuk memastikan CSV aman.
-- Pastikan `/.env`, `/database/schema.sql`, `/storage/`, `/includes/auth.php` dan `/tests/unit.php` menghasilkan 403/404.
+- Pastikan `/.env`, `/database/schema.sql`, `/storage/`, `/includes/auth.php` dan `/tests/unit.php`, `/.git/config`, dan `/firmware_esp32/README.md` menghasilkan 403/404.
 - Uji expiry sesi, akun nonaktif, perubahan role, CSRF, escaping HTML, rate limit, dan error DB tanpa detail internal.
 
 ## Pemeliharaan

@@ -4,8 +4,8 @@ Website dan backend REST API PHP Native + MySQL/MariaDB untuk perangkat pembaca 
 
 ## Folder proyek
 
-- **[`aplikasi absensi/`](aplikasi%20absensi/)** — website, API, skema database, installer CLI, pengujian, dan dokumentasi.
-- **[`firmware esp32/`](firmware%20esp32/)** — disiapkan untuk tahap terpisah; firmware belum dikerjakan.
+- **Root repository (`/`)** — seluruh file website, API, skema database, installer CLI, pengujian, dan dokumentasi.
+- **[`firmware_esp32/`](firmware_esp32/)** — disiapkan untuk tahap terpisah; firmware belum dikerjakan.
 
 ## Fitur yang diimplementasikan
 
@@ -22,17 +22,17 @@ Website dan backend REST API PHP Native + MySQL/MariaDB untuk perangkat pembaca 
 Memerlukan PHP 8.2+, PDO MySQL, MySQL 8/MariaDB 10.6+, serta Apache/Nginx dengan HTTPS.
 
 1. Buat database **kosong** dan user DB terbatas.
-2. Masuk `cd 'aplikasi absensi'`, salin `.env.example` menjadi `.env`, isi konfigurasi privat.
+2. Dari root repository, salin `.env.example` menjadi `.env`, isi konfigurasi privat.
 3. Jalankan `php database/install.php` untuk skema dan Owner pertama. Installer tidak menghapus atau menimpa database yang sudah berisi tabel.
-4. Konfigurasikan document root ke folder aplikasi, bukan root repository. Aktifkan aturan proteksi internal dan routing API.
+4. Konfigurasikan document root ke root aplikasi/repository ini (lokasi `index.php`). Pastikan `.git`, file konfigurasi privat, direktori internal, dan `firmware_esp32/` tidak dapat diakses lewat HTTP. Aktifkan aturan proteksi internal dan routing API.
 5. Login, tentukan zona waktu/jam sebelum transaksi pertama, tambah anggota/kartu/perangkat, lalu uji melalui HTTPS.
 
 Ikuti panduan lengkap sebelum membuka akses publik:
 
-- [Deployment dan checklist operasional](aplikasi%20absensi/docs/DEPLOYMENT.md)
-- [Kontrak REST API ESP32](aplikasi%20absensi/docs/API.md)
-- [Arsitektur, ERD, aturan, dan role](aplikasi%20absensi/docs/ARCHITECTURE.md)
-- [Pengujian dan batas verifikasi](aplikasi%20absensi/docs/TESTING.md)
+- [Deployment dan checklist operasional](docs/DEPLOYMENT.md)
+- [Kontrak REST API ESP32](docs/API.md)
+- [Arsitektur, ERD, aturan, dan role](docs/ARCHITECTURE.md)
+- [Pengujian dan batas verifikasi](docs/TESTING.md)
 
 ## Status verifikasi
 

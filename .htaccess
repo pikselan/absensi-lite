@@ -2,7 +2,7 @@ Options -Indexes -MultiViews
 DirectoryIndex index.php
 RewriteEngine On
 # Direktori internal tidak dapat diakses lewat HTTP.
-RewriteRule ^(?:config|includes|src|database|storage|docs|tests)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:config|includes|src|database|storage|docs|tests|firmware_esp32)(?:/|$) - [F,L,NC]
 RewriteRule ^api/(?:bootstrap|device_auth)\.php$ - [F,L,NC]
 RewriteRule (^|/)\. - [F,L]
 RewriteRule ^api/v1/device/(health|heartbeat)/?$ api/v1/device/$1.php [L]
