@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <div class="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xl">A</div>
       <div>
         <h1 class="text-xl font-semibold leading-tight"><?= e(APP_NAME) ?></h1>
-        <p class="text-sm text-gray-500">Sistem Absensi RFID</p>
+        <p class="text-sm text-gray-500">Sistem Absensi Online</p>
       </div>
     </div>
 

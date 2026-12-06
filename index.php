@@ -62,20 +62,20 @@ require __DIR__ . '/includes/layout_header.php';
     <div class="bg-white rounded-xl border border-gray-200 p-5">
       <div class="text-sm text-gray-500">Anggota Aktif</div>
       <div class="text-3xl font-bold mt-1"><?= e((string) $totalMembers) ?></div>
-      <div class="text-xs text-gray-400 mt-1"><?= e((string) $totalCards) ?> kartu RFID aktif</div>
+      <div class="text-xs text-gray-400 mt-1"><?= e((string) $totalCards) ?> kartu absensi aktif</div>
     </div>
     <div class="bg-white rounded-xl border border-gray-200 p-5">
-      <div class="text-sm text-gray-500">Perangkat Online</div>
+      <div class="text-sm text-gray-500">Perangkat Terhubung</div>
       <div class="text-3xl font-bold mt-1 text-green-600"><?= e((string) $onlineCount) ?></div>
-      <div class="text-xs text-gray-400 mt-1"><?= e((string) $offlineCount) ?> offline</div>
+      <div class="text-xs text-gray-400 mt-1"><?= e((string) $offlineCount) ?> tidak terhubung</div>
     </div>
     <div class="bg-white rounded-xl border border-gray-200 p-5">
-      <div class="text-sm text-gray-500">Check-in Hari Ini</div>
+      <div class="text-sm text-gray-500">Masuk Hari Ini</div>
       <div class="text-3xl font-bold mt-1"><?= e((string) ($todayStats['check_ins'] ?? 0)) ?></div>
       <div class="text-xs text-gray-400 mt-1"><?= e((string) ($todayStats['late'] ?? 0)) ?> terlambat</div>
     </div>
     <div class="bg-white rounded-xl border border-gray-200 p-5">
-      <div class="text-sm text-gray-500">Check-out Hari Ini</div>
+      <div class="text-sm text-gray-500">Pulang Hari Ini</div>
       <div class="text-3xl font-bold mt-1"><?= e((string) ($todayStats['check_outs'] ?? 0)) ?></div>
       <div class="text-xs text-gray-400 mt-1"><?= e((string) ($todayStats['failed'] ?? 0)) ?> transaksi gagal</div>
     </div>
@@ -108,9 +108,9 @@ require __DIR__ . '/includes/layout_header.php';
                 <td class="px-5 py-3"><?= e($r['full_name'] ?? '—') ?></td>
                 <td class="px-5 py-3">
                   <?php if ($r['attendance_type'] === 'check_in'): ?>
-                    <span class="badge badge-blue">Check-in</span>
+                    <span class="badge badge-blue">Masuk</span>
                   <?php elseif ($r['attendance_type'] === 'check_out'): ?>
-                    <span class="badge badge-green">Check-out</span>
+                    <span class="badge badge-green">Pulang</span>
                   <?php else: ?>
                     <span class="badge badge-gray">—</span>
                   <?php endif; ?>
@@ -120,7 +120,7 @@ require __DIR__ . '/includes/layout_header.php';
                   <?php if ($r['status'] === 'success'): ?>
                     <span class="badge badge-green">Berhasil</span>
                   <?php else: ?>
-                    <span class="badge badge-red"><?= e($r['status']) ?></span>
+                    <span class="badge badge-red"><?= e(attendance_status_label($r['status'])) ?></span>
                   <?php endif; ?>
                 </td>
               </tr>
@@ -149,7 +149,7 @@ require __DIR__ . '/includes/layout_header.php';
               <div class="text-xs text-gray-400"><?= e($d['device_id']) ?> · <?= e(time_ago($d['last_seen_at'])) ?></div>
             </div>
             <span class="ml-auto badge <?= $status === 'online' ? 'badge-green' : ($status === 'nonaktif' ? 'badge-red' : 'badge-gray') ?>">
-              <?= e(ucfirst($status)) ?>
+              <?= e(['online'=>'Terhubung','offline'=>'Tidak terhubung','nonaktif'=>'Nonaktif'][$status]) ?>
             </span>
           </div>
         <?php endforeach; ?>

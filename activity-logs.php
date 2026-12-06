@@ -59,7 +59,7 @@ require __DIR__ . '/includes/layout_header.php';
       <select name="action" class="border border-gray-300 rounded-lg px-3 py-2">
         <option value="">Semua aktivitas</option>
         <?php foreach ($actions as $a): ?>
-          <option value="<?= e($a) ?>" <?= $actionFilter === $a ? 'selected' : '' ?>><?= e($a) ?></option>
+          <option value="<?= e($a) ?>" <?= $actionFilter === $a ? 'selected' : '' ?>><?= e(activity_action_label($a)) ?></option>
         <?php endforeach; ?>
       </select>
       <input name="date_from" type="date" value="<?= e($dateFrom) ?>" class="border border-gray-300 rounded-lg px-3 py-2">
@@ -89,7 +89,7 @@ require __DIR__ . '/includes/layout_header.php';
           <tr>
             <td class="px-5 py-3 whitespace-nowrap"><?= e(format_datetime($l['created_at'])) ?></td>
             <td class="px-5 py-3"><?= e($l['user_name'] ?? 'Sistem') ?></td>
-            <td class="px-5 py-3"><span class="badge badge-gray"><?= e($l['action']) ?></span></td>
+            <td class="px-5 py-3"><span class="badge badge-gray"><?= e(activity_action_label($l['action'])) ?></span></td>
             <td class="px-5 py-3"><?= e($l['description'] ?? '-') ?></td>
             <td class="px-5 py-3 text-gray-500"><?= e($l['ip_address'] ?? '-') ?></td>
           </tr>

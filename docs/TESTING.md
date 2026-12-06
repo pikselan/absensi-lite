@@ -44,3 +44,15 @@ Sesudah integrasi lulus, lakukan checklist deployment di DEPLOYMENT.md termasuk 
 - 69 path include/require PHP berbasis `__DIR__` berhasil diverifikasi pada lokasi baru.
 - Lint 29 file PHP, 19 pemeriksaan unit, 12 guard API, dan sintaks JavaScript dijalankan ulang dari root dan lulus menggunakan runtime PHP WebAssembly.
 - Aturan Apache serta contoh Nginx kini menolak akses ke `firmware_esp32/`. Penerapan aturan pada web server nyata dan integrasi MySQL masih belum diuji di sandbox.
+
+## Menu gabungan dan riwayat kartu
+
+Pengujian terbaru memakai PHP WebAssembly, bukan PHP-FPM/MySQL produksi:
+
+- `tests/unit.php`: **24 pemeriksaan lulus**, termasuk batas izin penggantian kartu Owner/Admin vs Operator/Viewer dan kode perangkat baru tanpa merek hardware.
+- `tests/member_cards.php`: **59 pemeriksaan lulus** pada SQLite in-memory. Menjalankan service/SQL nyata: pendaftaran atomik anggota+kartu, nomor unik, validasi pemilik/alasan, penggantian termasuk kartu terblokir, pelestarian kartu/pemilik/absensi lama, penolakan reaktivasi kartu terganti, rollback saat audit/tabel riwayat gagal, snapshot migrasi idempoten, serta render panel riwayat/form sesuai role dan escaping nama/alasan.
+- Lint **34 file PHP**, 12 guard API dan sintaks JavaScript lulus.
+
+Jalankan `php tests/member_cards.php` (butuh pdo_sqlite untuk tes). Service menggunakan lock FOR UPDATE hanya pada MySQL; tes SQLite tidak membuktikan lock/concurrency MySQL berfungsi. `tests/integration.php` sudah ditambah alur scan kartu lama vs pengganti dan baseline idempoten, tetapi **belum dijalankan** karena MySQL/MariaDB tidak tersedia.
+
+Sebelum deploy: uji migrasi di salinan DB lama setelah backup, bandingkan record, lalu uji seluruh formulir di browser per role termasuk POST lama cards.php ditolak, pencarian nomor kartu, pagination riwayat, alasan/XSS/CSRF, dua penggantian bersamaan dan scan bersamaan dengan penggantian. Tidak ada klaim migrasi/tes browser/konfigurasi web server produksi selesai.

@@ -105,7 +105,7 @@ require __DIR__ . '/includes/layout_header.php';
 ?>
 <div class="max-w-2xl bg-white rounded-xl border border-gray-200 p-6">
   <h2 class="font-semibold mb-1">Aturan Absensi</h2>
-  <p class="text-sm text-gray-500 mb-5">Waktu transaksi selalu menggunakan waktu server. Perangkat offline jika tidak heartbeat &gt; <?= e((string) DEVICE_OFFLINE_AFTER) ?> detik.</p>
+  <p class="text-sm text-gray-500 mb-5">Waktu transaksi selalu menggunakan waktu server. Perangkat offline jika tidak mengirim kabar selama &gt; <?= e((string) DEVICE_OFFLINE_AFTER) ?> detik.</p>
 
   <form method="post" action="settings.php" class="space-y-4 text-sm">
     <?= csrf_field() ?>
@@ -123,19 +123,19 @@ require __DIR__ . '/includes/layout_header.php';
     </div>
     <div class="grid grid-cols-2 gap-3">
       <div>
-        <label class="block font-medium mb-1">Check-in Mulai</label>
+        <label class="block font-medium mb-1">Masuk Mulai</label>
         <input name="check_in_start" type="time" <?= $canEdit ? '' : 'disabled' ?> class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(time_value($settings['check_in_start'])) ?>">
       </div>
       <div>
-        <label class="block font-medium mb-1">Check-in Selesai</label>
+        <label class="block font-medium mb-1">Masuk Selesai</label>
         <input name="check_in_end" type="time" <?= $canEdit ? '' : 'disabled' ?> class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(time_value($settings['check_in_end'])) ?>">
       </div>
       <div>
-        <label class="block font-medium mb-1">Check-out Mulai</label>
+        <label class="block font-medium mb-1">Pulang Mulai</label>
         <input name="check_out_start" type="time" <?= $canEdit ? '' : 'disabled' ?> class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(time_value($settings['check_out_start'])) ?>">
       </div>
       <div>
-        <label class="block font-medium mb-1">Check-out Selesai</label>
+        <label class="block font-medium mb-1">Pulang Selesai</label>
         <input name="check_out_end" type="time" <?= $canEdit ? '' : 'disabled' ?> class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(time_value($settings['check_out_end'])) ?>">
       </div>
       <div>
@@ -149,7 +149,7 @@ require __DIR__ . '/includes/layout_header.php';
     </div>
     <label class="flex items-center gap-2">
       <input type="checkbox" name="allow_outside_window" value="1" <?= $canEdit ? '' : 'disabled' ?> <?= (int) $settings['allow_outside_window'] === 1 ? 'checked' : '' ?>>
-      Izinkan check-in/check-out di luar jendela jam (mode toggle otomatis)
+      Izinkan masuk/pulang di luar jadwal (bergantian masuk dan pulang)
     </label>
     <?php if ($canEdit): ?>
       <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 font-medium">Simpan Pengaturan</button>

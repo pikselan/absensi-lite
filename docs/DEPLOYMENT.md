@@ -8,6 +8,10 @@
 - Domain, TLS valid, waktu VPS sinkron NTP. Tailwind CDN memerlukan internet pada browser pengguna.
 - Repo tidak berisi akses SSH/domain/database produksi. Deployment aktual harus dilakukan di VPS yang tersedia, bukan dianggap sudah selesai.
 
+## Upgrade fitur Anggota & Kartu pada database lama
+
+Jangan mengulang installer. Ikuti docs/MEMBERS_AND_CARDS.md: maintenance, backup dan uji restore, jalankan `php database/migrate-card-history.php --backup-confirmed` dengan kredensial migrasi terbatas, verifikasi data/riwayat, lalu buka maintenance. Opsi itu tidak membuat backup otomatis. Tidak ada migrasi produksi yang dijalankan dari sandbox.
+
 ## Database dan konfigurasi
 
 1. Backup database, `.env`, serta konfigurasi web server lama sebelum mengganti aplikasi. Simpan backup di luar document root, akses terbatas. Uji restore di database terpisah.
@@ -63,7 +67,7 @@ Reverse proxy: default `TRUST_PROXY=0`. Hanya aktifkan jika origin dibatasi fire
 ## Verifikasi pasca-deploy (wajib)
 
 - Login Owner; buat Admin, Operator, Viewer. Pastikan akses menu dan POST langsung dibatasi.
-- Buat/edit anggota, kartu unik, beberapa kartu per anggota; nonaktifkan dan aktifkan kembali.
+- Di menu Anggota & Kartu, daftarkan anggota bersama kartu pertamanya; lengkapi anggota lama tanpa kartu; tambah kartu; ganti kartu hilang/rusak dengan alasan. Pastikan kartu lama nonaktif/tidak dapat diaktifkan ulang, kartu baru dikenali, serta riwayat menyimpan nomor lama/baru, waktu dan petugas. Uji role Owner/Admin/Operator/Viewer dan POST cards.php lama (405).
 - Daftarkan perangkat; salin token sekali; refresh memastikan token tidak tampil lagi; reset memastikan token lama ditolak.
 - Uji ketiga endpoint sesuai API.md lewat HTTPS. Uji retry ID sama, konflik UID/perangkat lain, kartu asing/nonaktif, anggota nonaktif, dan dua scan bersamaan.
 - Uji jendela jam, keterlambatan, hanya satu check-in/out/hari, dan duplikat lintas kartu milik anggota sama.

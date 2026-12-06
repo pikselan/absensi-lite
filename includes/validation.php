@@ -5,7 +5,7 @@ function validate_form_input(string $returnPage): void
 {
     $limits = ['member_code'=>50,'full_name'=>150,'email'=>150,'phone'=>30,'department'=>100,
         'position'=>100,'notes'=>10000,'label'=>100,'uid'=>64,'name'=>100,'username'=>50,
-        'password'=>72,'system_name'=>150];
+        'password'=>72,'system_name'=>150,'reason'=>500];
     foreach ($limits as $key=>$max) {
         if (isset($_POST[$key]) && (!is_string($_POST[$key]) || strlen($_POST[$key])>$max)) {
             flash('error', 'Data ' . $key . ' tidak valid atau terlalu panjang.'); redirect($returnPage);
@@ -14,7 +14,7 @@ function validate_form_input(string $returnPage): void
     if (post_param('email') !== '' && !filter_var(post_param('email'), FILTER_VALIDATE_EMAIL)) {
         flash('error','Format email tidak valid.'); redirect($returnPage);
     }
-    foreach (['id','member_id','role_id'] as $key) {
+    foreach (['id','member_id','role_id','card_id'] as $key) {
         if (isset($_POST[$key]) && (!is_string($_POST[$key]) || !ctype_digit($_POST[$key]) || (int) $_POST[$key]<1)) {
             flash('error','Identitas data tidak valid.'); redirect($returnPage);
         }

@@ -39,7 +39,7 @@ function menu_active(string $menu, string $active): string
       <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">A</div>
       <div>
         <div class="font-semibold leading-tight"><?= e(APP_NAME) ?></div>
-        <div class="text-xs text-gray-500 leading-tight">Sistem Absensi RFID</div>
+        <div class="text-xs text-gray-500 leading-tight">Sistem Absensi Online</div>
       </div>
     </div>
 
@@ -49,17 +49,12 @@ function menu_active(string $menu, string $active): string
       </a>
       <?php if (has_permission('members.view')): ?>
       <a href="members.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('members', $activeMenu) ?>">
-        <span class="w-5 text-center">◉</span> Anggota
-      </a>
-      <?php endif; ?>
-      <?php if (has_permission('cards.view')): ?>
-      <a href="cards.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('cards', $activeMenu) ?>">
-        <span class="w-5 text-center">▭</span> Kartu RFID
+        <span class="w-5 text-center">◉</span> Anggota &amp; Kartu
       </a>
       <?php endif; ?>
       <?php if (has_permission('devices.view')): ?>
       <a href="devices.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('devices', $activeMenu) ?>">
-        <span class="w-5 text-center">⬢</span> Perangkat ESP32
+        <span class="w-5 text-center">⬢</span> Perangkat Absensi
       </a>
       <?php endif; ?>
       <?php if (has_permission('attendance.view')): ?>

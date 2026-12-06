@@ -24,6 +24,7 @@ function permission_map(): array
         'cards.create'       => ['owner', 'admin', 'operator'],
         'cards.edit'         => ['owner', 'admin', 'operator'],
         'cards.deactivate'   => ['owner', 'admin'],
+        'cards.replace'      => ['owner', 'admin'],
         'devices.view'       => ['owner', 'admin', 'operator', 'viewer'],
         'devices.create'     => ['owner', 'admin'],
         'devices.edit'       => ['owner', 'admin'],

@@ -76,11 +76,11 @@ if ($export === 'csv') {
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="laporan-absensi-' . $dateFrom . '-sd-' . $dateTo . '.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Waktu Server', 'Kode Anggota', 'Nama', 'Departemen', 'UID', 'Tipe', 'Terlambat', 'Perangkat']);
+    fputcsv($out, ['Waktu Absensi', 'Kode Anggota', 'Nama', 'Departemen', 'Nomor kartu', 'Tipe', 'Terlambat', 'Perangkat']);
     while ($row = $detailStmt->fetch()) {
         fputcsv($out, array_map('csv_safe', [
             $row['server_time'], $row['member_code'], $row['full_name'], $row['department'] ?? '',
-            $row['uid'], $row['attendance_type'] === 'check_in' ? 'Check-in' : 'Check-out',
+            $row['uid'], $row['attendance_type'] === 'check_in' ? 'Masuk' : 'Pulang',
             (int) $row['is_late'] === 1 ? 'Ya' : 'Tidak', $row['device_name'],
         ]));
     }
@@ -117,8 +117,8 @@ require __DIR__ . '/includes/layout_header.php';
           <th class="px-5 py-3 font-medium">Kode</th>
           <th class="px-5 py-3 font-medium">Nama</th>
           <th class="px-5 py-3 font-medium">Departemen</th>
-          <th class="px-5 py-3 font-medium">Check-in</th>
-          <th class="px-5 py-3 font-medium">Check-out</th>
+          <th class="px-5 py-3 font-medium">Masuk</th>
+          <th class="px-5 py-3 font-medium">Pulang</th>
           <th class="px-5 py-3 font-medium">Terlambat</th>
           <th class="px-5 py-3 font-medium">Hari Hadir</th>
         </tr>

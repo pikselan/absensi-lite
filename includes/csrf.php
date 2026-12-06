@@ -34,6 +34,6 @@ function csrf_require(): void
 {
     if (!csrf_validate()) {
         http_response_code(419);
-        exit('Token keamanan tidak valid. Silakan muat ulang halaman dan coba lagi.');
+        exit('Sesi formulir tidak valid. Silakan muat ulang halaman dan coba lagi.');
     }
 }

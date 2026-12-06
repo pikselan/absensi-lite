@@ -78,7 +78,7 @@ $statusLabels = [
     'success' => 'Berhasil', 'duplicate' => 'Duplikat', 'unknown_card' => 'Kartu tidak dikenal',
     'inactive_card' => 'Kartu nonaktif', 'inactive_member' => 'Anggota nonaktif',
     'inactive_device' => 'Perangkat nonaktif', 'outside_window' => 'Di luar jam',
-    'already_checked_in' => 'Sudah check-in', 'already_checked_out' => 'Sudah check-out',
+    'already_checked_in' => 'Sudah masuk', 'already_checked_out' => 'Sudah pulang',
     'invalid' => 'Tidak valid',
 ];
 
@@ -87,14 +87,14 @@ require __DIR__ . '/includes/layout_header.php';
 <div class="bg-white rounded-xl border border-gray-200">
   <div class="px-5 py-4 border-b border-gray-200">
     <form method="get" action="attendance.php" class="flex flex-wrap gap-2 text-sm">
-      <input name="q" value="<?= e($q) ?>" placeholder="Cari nama / kode / UID…"
+      <input name="q" value="<?= e($q) ?>" placeholder="Cari nama / kode / Nomor kartu…"
              class="border border-gray-300 rounded-lg px-3 py-2 min-w-[180px]">
       <input name="date_from" type="date" value="<?= e($dateFrom) ?>" class="border border-gray-300 rounded-lg px-3 py-2">
       <input name="date_to" type="date" value="<?= e($dateTo) ?>" class="border border-gray-300 rounded-lg px-3 py-2">
       <select name="type" class="border border-gray-300 rounded-lg px-3 py-2">
         <option value="">Semua tipe</option>
-        <option value="check_in" <?= $typeFilter === 'check_in' ? 'selected' : '' ?>>Check-in</option>
-        <option value="check_out" <?= $typeFilter === 'check_out' ? 'selected' : '' ?>>Check-out</option>
+        <option value="check_in" <?= $typeFilter === 'check_in' ? 'selected' : '' ?>>Masuk</option>
+        <option value="check_out" <?= $typeFilter === 'check_out' ? 'selected' : '' ?>>Pulang</option>
       </select>
       <select name="status" class="border border-gray-300 rounded-lg px-3 py-2">
         <option value="">Semua status</option>
@@ -118,9 +118,9 @@ require __DIR__ . '/includes/layout_header.php';
     <table class="min-w-full text-sm">
       <thead class="bg-gray-50 text-gray-500 text-left">
         <tr>
-          <th class="px-5 py-3 font-medium">Waktu (Server)</th>
+          <th class="px-5 py-3 font-medium">Waktu Absensi</th>
           <th class="px-5 py-3 font-medium">Anggota</th>
-          <th class="px-5 py-3 font-medium">UID</th>
+          <th class="px-5 py-3 font-medium">Nomor kartu</th>
           <th class="px-5 py-3 font-medium">Perangkat</th>
           <th class="px-5 py-3 font-medium">Tipe</th>
           <th class="px-5 py-3 font-medium">Status</th>
@@ -144,8 +144,8 @@ require __DIR__ . '/includes/layout_header.php';
             <td class="px-5 py-3 font-mono"><?= e($r['uid']) ?></td>
             <td class="px-5 py-3"><?= e($r['device_name']) ?></td>
             <td class="px-5 py-3">
-              <?php if ($r['attendance_type'] === 'check_in'): ?><span class="badge badge-blue">Check-in</span>
-              <?php elseif ($r['attendance_type'] === 'check_out'): ?><span class="badge badge-green">Check-out</span>
+              <?php if ($r['attendance_type'] === 'check_in'): ?><span class="badge badge-blue">Masuk</span>
+              <?php elseif ($r['attendance_type'] === 'check_out'): ?><span class="badge badge-green">Pulang</span>
               <?php else: ?><span class="badge badge-gray">—</span><?php endif; ?>
               <?php if ((int) $r['is_late'] === 1): ?><span class="badge badge-yellow">Terlambat</span><?php endif; ?>
             </td>

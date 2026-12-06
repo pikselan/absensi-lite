@@ -37,6 +37,11 @@ $_SESSION['user'] = ['role_name'=>'operator'];
 check(has_permission('members.edit') && !has_permission('members.deactivate') && !has_permission('users.manage'), 'batas operator');
 $_SESSION['user'] = ['role_name'=>'viewer'];
 check(has_permission('reports.view') && !has_permission('reports.export') && !has_permission('settings.edit'), 'viewer read-only');
+foreach (['owner'=>true,'admin'=>true,'operator'=>false,'viewer'=>false] as $role=>$allowed) {
+    $_SESSION['user'] = ['role_name'=>$role];
+    check(has_permission('cards.replace') === $allowed, 'izin ganti kartu ' . $role);
+}
+check(str_starts_with(generate_device_id(),'ABS-'), 'kode perangkat baru tanpa merek perangkat keras');
 $key = 'test_' . bin2hex(random_bytes(8));
 check(rate_limit_hit($key, 2, 60) && rate_limit_hit($key, 2, 60) && !rate_limit_hit($key, 2, 60), 'rate limit');
 unlink(__DIR__ . '/../storage/rate_limits/' . hash('sha256', $key) . '.json');

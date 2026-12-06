@@ -153,7 +153,7 @@ function device_status(?string $lastSeenAt): string
 /** Generate Device ID acak, mis. ESP32-A1B2C3 */
 function generate_device_id(): string
 {
-    return 'ESP32-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    return 'ABS-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 }
 
 /** Generate token perangkat acak & aman (hanya ditampilkan sekali). */
@@ -169,4 +169,33 @@ function generate_transaction_id(): string
     $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
     $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
     return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+}
+
+/** Friendly presentation only: stored/API status values remain unchanged. */
+function attendance_status_label(string $status): string
+{
+    return [
+        'success'=>'Berhasil','duplicate'=>'Pembacaan berulang','unknown_card'=>'Kartu belum terdaftar',
+        'inactive_card'=>'Kartu nonaktif','inactive_member'=>'Anggota nonaktif','inactive_device'=>'Perangkat nonaktif',
+        'outside_window'=>'Di luar jadwal','already_checked_in'=>'Sudah absen masuk',
+        'already_checked_out'=>'Sudah absen pulang','invalid'=>'Tidak valid',
+    ][$status] ?? 'Tidak berhasil';
+}
+
+function activity_action_label(string $action): string
+{
+    return [
+        'login'=>'Masuk aplikasi','logout'=>'Keluar aplikasi',
+        'member.create'=>'Anggota ditambahkan','member.update'=>'Data anggota diubah',
+        'member.activate'=>'Anggota diaktifkan','member.deactivate'=>'Anggota dinonaktifkan',
+        'card.create'=>'Kartu didaftarkan','card.update'=>'Data kartu diubah (catatan lama)',
+        'card.activate'=>'Kartu diaktifkan','card.deactivate'=>'Kartu dinonaktifkan',
+        'card.registered'=>'Kartu didaftarkan','card.replaced'=>'Kartu diganti',
+        'card.activated'=>'Kartu diaktifkan','card.deactivated'=>'Kartu dinonaktifkan',
+        'device.create'=>'Perangkat didaftarkan','device.update'=>'Data perangkat diubah',
+        'device.activate'=>'Perangkat diaktifkan','device.deactivate'=>'Perangkat dinonaktifkan',
+        'device.reset_token'=>'Kunci perangkat diganti','settings.update'=>'Pengaturan diubah',
+        'user.create'=>'Akun ditambahkan','user.update'=>'Akun diperbarui',
+        'user.reset_password'=>'Kata sandi diganti','reports.export'=>'Laporan diunduh',
+    ][$action] ?? 'Aktivitas lainnya';
 }
