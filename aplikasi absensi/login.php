@@ -1,94 +1,58 @@
 <?php
-/**
- * Absensi Lite — Halaman login
- */
 declare(strict_types=1);
-
-require_once __DIR__ . '/config/database.php';
-require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/csrf.php';
 require_once __DIR__ . '/includes/rate_limiter.php';
-
-if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['user'])) {
-    redirect('index.php');
+if (!empty($_SESSION['user']) && (int) ($_SESSION['auth_version'] ?? 0) === 3) {
+    require_login(); redirect(home_url());
 }
-
-$error = '';
-if (($_GET['expired'] ?? '') === '1') {
-    $error = 'Sesi Anda telah berakhir karena tidak aktif. Silakan login kembali.';
-}
-
+$error = ($_GET['expired'] ?? '') === '1' ? 'Silakan login kembali.' : '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_require();
-
     $username = post_param('username');
-    $password = (string) ($_POST['password'] ?? '');
-
-    // Rate limit login per IP.
-    $rateKey = 'login_' . client_ip();
-    $max = (int) env('LOGIN_RATE_MAX', '10');
-    $window = (int) env('LOGIN_RATE_WINDOW', '300');
-    if (!rate_limit_hit($rateKey, $max, $window)) {
-        $error = 'Terlalu banyak percobaan login. Coba lagi beberapa menit kemudian.';
-    } elseif ($username === '' || $password === '') {
-        $error = 'Username dan password wajib diisi.';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $scope = post_param('login_scope');
+    if (!rate_limit_hit('login_' . client_ip(), (int) env('LOGIN_RATE_MAX','10'), (int) env('LOGIN_RATE_WINDOW','300'))) {
+        $error = 'Terlalu banyak percobaan login. Coba lagi nanti.';
     } else {
         try {
-            $tenantId = post_param('tenant_id');
-            tenant_context($tenantId);
-            $stmt = get_db()->prepare(
-                'SELECT u.*, r.name AS role_name
-                 FROM users u JOIN roles r ON r.id = u.role_id
-                 WHERE u.username = :username LIMIT 1'
-            );
-            $stmt->execute([':username' => $username]);
-            $user = $stmt->fetch();
-
-            if (!$user || (int) $user['is_active'] !== 1 || !password_verify($password, $user['password_hash'])) {
-                // Pesan generik: jangan bocorkan apakah username ada atau tidak.
-                $error = 'Username atau password salah.';
+            if ($username === '' || strlen($username)>50 || $password === '' || strlen($password)>72 || !in_array($scope,['group','platform'],true)) { throw new DomainException('Input login tidak valid.'); }
+            $tenantId = null;
+            if ($scope === 'platform') {
+                $db = get_control_db();
+                $stmt = $db->prepare('SELECT * FROM platform_users WHERE username=?');
             } else {
-                // Login berhasil: perbarui session ID (cegah session fixation).
-                session_regenerate_id(true);
-                $_SESSION['tenant_id'] = $tenantId;
-                $_SESSION['user'] = [
-                    'tenant_id' => $tenantId,
-                    'id' => (int) $user['id'],
-                    'name' => $user['name'],
-                    'username' => $user['username'],
-                    'email' => $user['email'],
-                    'role_id' => (int) $user['role_id'],
-                    'role_name' => $user['role_name'],
-                ];
-                $_SESSION['last_active'] = time();
-
-                $upd = get_db()->prepare('UPDATE users SET last_login_at = NOW() WHERE id = :id');
-                $upd->execute([':id' => (int) $user['id']]);
-
-                rate_limit_clear($rateKey);
-
-                try {
-                    $log = get_db()->prepare(
-                        'INSERT INTO activity_logs (user_id, action, entity, description, ip_address, user_agent)
-                         VALUES (:uid, :action, :entity, :desc, :ip, :ua)'
-                    );
-                    $log->execute([
-                        ':uid' => (int) $user['id'],
-                        ':action' => 'login',
-                        ':entity' => 'user',
-                        ':desc' => 'Login berhasil',
-                        ':ip' => client_ip(),
-                        ':ua' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 512),
-                    ]);
-                } catch (Throwable $e) {
-                    error_log('Gagal menulis log login: ' . $e->getMessage());
-                }
-
-                redirect('index.php');
+                $tenantId = post_param('tenant_id');
+                if ($tenantId === '' && env('TENANTS_FILE') === '' && !is_file(__DIR__.'/config/tenants.json') && env('DB_NAME') !== '') { $tenantId = env('LEGACY_GROUP_CODE','utama'); }
+                tenant_context($tenantId);
+                $db = get_db();
+                $stmt = $db->prepare('SELECT u.*,r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.username=?');
             }
-        } catch (Throwable $e) {
-            error_log('Login error: ' . $e->getMessage());
-            $error = 'Kode instansi, username, atau password salah, atau layanan tidak tersedia.';
+            $stmt->execute([$username]);
+            $user = $stmt->fetch();
+            if (!$user || !(int) $user['is_active'] || !password_verify($password, $user['password_hash'])) { throw new DomainException('Kredensial salah.'); }
+            if ($scope === 'group') {
+                if (!valid_local_identity($user)) { throw new DomainException('Identitas belum dimigrasi/dihubungkan.'); }
+                if ($user['role_name'] === 'anggota') {
+                    $stmt = $db->prepare("SELECT id FROM members WHERE id=? AND status='active'");
+                    $stmt->execute([$user['member_id']]);
+                    if (!$stmt->fetchColumn()) { throw new DomainException('Anggota tidak aktif.'); }
+                }
+            } else { $user['role_name'] = 'superadmin'; $user['member_id'] = null; }
+            session_regenerate_id(true);
+            $_SESSION = ['auth_hash'=>$user['password_hash'],'auth_version'=>3,'auth_scope'=>$scope,'last_active'=>time(), 'user'=>[
+                'id'=>(int) $user['id'],'name'=>$user['name'],'username'=>$user['username'],
+                'email'=>$user['email'],'role_name'=>$user['role_name'],'member_id'=>$user['member_id'] ?? null,
+                'tenant_id'=>$tenantId,
+            ]];
+            if ($tenantId !== null) { $_SESSION['tenant_id'] = $tenantId; }
+            $table = $scope === 'platform' ? 'platform_users' : 'users';
+            $db->prepare("UPDATE $table SET last_login_at=NOW() WHERE id=?")->execute([$user['id']]);
+            log_activity('login');
+            redirect(home_url());
+        } catch (Throwable $exception) {
+            error_log('Login gagal: ' . $exception->getMessage());
+            $error = 'Login gagal. Periksa jenis login, kode grup, username dan password. Hubungi administrator jika akun belum dimigrasi atau dihubungkan ke anggota.';
         }
     }
 }
@@ -121,8 +85,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <form method="post" action="login.php" class="space-y-4">
       <?= csrf_field() ?>
       <div>
-        <label for="tenant_id" class="block text-sm font-medium mb-1">Kode Instansi</label>
-        <input id="tenant_id" name="tenant_id" required maxlength="50" pattern="[a-z0-9][a-z0-9-]{1,49}" autocomplete="organization" class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(post_param('tenant_id')) ?>" placeholder="mis. kantor-a">
+        <label for="login_scope" class="block text-sm font-medium mb-1">Jenis Login</label>
+        <select id="login_scope" name="login_scope" class="w-full border border-gray-300 rounded-lg px-3 py-2">
+          <option value="group">Admin / Anggota grup</option>
+          <option value="platform" <?= post_param('login_scope') === 'platform' ? 'selected' : '' ?>>Superadmin (seluruh grup)</option>
+        </select>
+      </div>
+      <div>
+        <label for="tenant_id" class="block text-sm font-medium mb-1">Kode Grup (kosongkan untuk Superadmin)</label>
+        <input id="tenant_id" name="tenant_id" maxlength="50" pattern="[a-z0-9][a-z0-9-]{1,49}" autocomplete="organization" class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(post_param('tenant_id')) ?>" placeholder="mis. kantor-a">
       </div>
       <div>
         <label for="username" class="block text-sm font-medium mb-1">Username</label>

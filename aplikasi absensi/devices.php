@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([
                     ':did' => $deviceId, ':name' => $name,
                     ':hash' => password_hash($token, PASSWORD_DEFAULT),
-                    ':by' => current_user()['id'],
+                    ':by' => local_actor_id(),
                 ]);
                 $newId = (int) $db->lastInsertId();
                 log_activity('device.create', 'device', (string) $newId, 'Registrasi perangkat ' . $deviceId . ' (' . $name . ')');

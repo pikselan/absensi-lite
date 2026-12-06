@@ -39,50 +39,57 @@ function menu_active(string $menu, string $active): string
       <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">A</div>
       <div>
         <div class="font-semibold leading-tight"><?= e(APP_NAME) ?></div>
-        <div class="text-xs text-gray-500 leading-tight"><?= e(tenant_context()['name']) ?></div>
+        <div class="text-xs text-gray-500 leading-tight"><?= e((is_superadmin() && empty($_SESSION['tenant_id'])) ? 'Seluruh grup' : tenant_context()['name']) ?></div>
       </div>
     </div>
 
     <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-sm">
+      <?php if (has_permission('groups.view')): ?>
+      <a href="groups.php" class="block px-3 py-2 rounded-lg <?= menu_active('groups', $activeMenu) ?>">Seluruh Grup</a>
+      <?php endif; ?>
+      <?php if (has_permission('personal.view')): ?>
+      <a href="personal.php" class="block px-3 py-2 rounded-lg <?= menu_active('personal', $activeMenu) ?>">Data Pribadi Saya</a>
+      <?php elseif (!is_superadmin() || !empty($_SESSION['tenant_id'])): ?>
       <a href="index.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('dashboard', $activeMenu) ?>">
-        <span class="w-5 text-center">▦</span> Dashboard
+        <span class="w-5 text-center">▦</span> Dashboard Grup
       </a>
-      <?php if (has_permission('members.view')): ?>
+      <?php endif; ?>
+      <?php if (has_permission('members.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="members.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('members', $activeMenu) ?>">
         <span class="w-5 text-center">◉</span> Anggota
       </a>
       <?php endif; ?>
-      <?php if (has_permission('cards.view')): ?>
+      <?php if (has_permission('cards.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="cards.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('cards', $activeMenu) ?>">
         <span class="w-5 text-center">▭</span> Kartu RFID
       </a>
       <?php endif; ?>
-      <?php if (has_permission('devices.view')): ?>
+      <?php if (has_permission('devices.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="devices.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('devices', $activeMenu) ?>">
         <span class="w-5 text-center">⬢</span> Perangkat ESP32
       </a>
       <?php endif; ?>
-      <?php if (has_permission('attendance.view')): ?>
+      <?php if (has_permission('attendance.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="attendance.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('attendance', $activeMenu) ?>">
         <span class="w-5 text-center">✓</span> Riwayat Absensi
       </a>
       <?php endif; ?>
-      <?php if (has_permission('reports.view')): ?>
+      <?php if (has_permission('reports.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="reports.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('reports', $activeMenu) ?>">
         <span class="w-5 text-center">▤</span> Laporan
       </a>
       <?php endif; ?>
-      <?php if (has_permission('settings.view')): ?>
+      <?php if (has_permission('settings.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="settings.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('settings', $activeMenu) ?>">
         <span class="w-5 text-center">⚙</span> Pengaturan
       </a>
       <?php endif; ?>
-      <?php if (has_permission('users.view')): ?>
+      <?php if (has_permission('users.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="users.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('users', $activeMenu) ?>">
         <span class="w-5 text-center">👤</span> Pengguna
       </a>
       <?php endif; ?>
-      <?php if (has_permission('logs.view')): ?>
+      <?php if (has_permission('logs.view') && (!is_superadmin() || !empty($_SESSION['tenant_id']))): ?>
       <a href="activity-logs.php" class="flex items-center gap-3 px-3 py-2 rounded-lg <?= menu_active('logs', $activeMenu) ?>">
         <span class="w-5 text-center">☰</span> Log Aktivitas
       </a>
@@ -107,7 +114,7 @@ function menu_active(string $menu, string $active): string
       </button>
       <h1 class="text-lg font-semibold"><?= e($pageTitle) ?></h1>
       <div class="ml-auto text-sm text-gray-500 hidden sm:block">
-        <?= e(date('l, d F Y H:i')) ?> WIB
+        <?= e(date('d/m/Y H:i T')) ?>
       </div>
     </header>
 

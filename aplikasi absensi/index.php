@@ -7,6 +7,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/auth.php';
 
 require_login();
+if (current_role() === 'anggota') { redirect('personal.php'); }
+require_permission('members.view');
 
 $pageTitle = 'Dashboard';
 $activeMenu = 'dashboard';

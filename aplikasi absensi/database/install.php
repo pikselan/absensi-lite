@@ -10,11 +10,11 @@ try {
     if ($db->query('SHOW TABLES')->fetchColumn() !== false) {
         throw new RuntimeException('Database tidak kosong. Installer menolak mengubah data. Gunakan database baru.');
     }
-    fwrite(STDOUT, 'Username Owner: ');
+    fwrite(STDOUT, 'Username Admin: ');
     $username = trim((string) fgets(STDIN));
-    fwrite(STDOUT, 'Email Owner: ');
+    fwrite(STDOUT, 'Email Admin: ');
     $email = trim((string) fgets(STDIN));
-    fwrite(STDOUT, "Password Owner (minimal 12 karakter; input terlihat, gunakan terminal privat): ");
+    fwrite(STDOUT, "Password Admin (minimal 12 karakter; input terlihat, gunakan terminal privat): ");
     $password = rtrim((string) fgets(STDIN), "\r\n");
     if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/D', $username) || strlen($email)>150 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password)<12 || strlen($password)>72) {
         throw new RuntimeException('Username/email/password tidak valid. Tidak ada tabel dibuat.');
@@ -23,10 +23,10 @@ try {
     foreach (explode(';', $sql) as $statement) {
         if (trim($statement) !== '') { $db->exec($statement); }
     }
-    $stmt = $db->prepare('INSERT INTO users (role_id,name,username,email,password_hash) VALUES (1,?,?,?,?)');
+    $stmt = $db->prepare("INSERT INTO users (role_id,name,username,email,password_hash) VALUES ((SELECT id FROM roles WHERE name='admin'),?,?,?,?)");
     $stmt->execute([$username, $username, $email, password_hash($password, PASSWORD_DEFAULT)]);
     unset($password);
-    fwrite(STDOUT, "Instalasi selesai. Login menggunakan akun Owner yang baru dibuat.\n");
+    fwrite(STDOUT, "Instalasi selesai. Login menggunakan akun Admin yang baru dibuat.\n");
 } catch (Throwable $error) {
     fwrite(STDERR, "Instalasi gagal: " . $error->getMessage() . "\nDDL MySQL tidak dapat di-rollback. Jika parsial, periksa database dan gunakan database kosong baru.\n");
     exit(1);

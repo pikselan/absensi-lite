@@ -1,213 +1,108 @@
 <?php
-/**
- * Absensi Lite — Manajemen Pengguna (khusus Owner)
- */
 declare(strict_types=1);
-
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/csrf.php';
 require_once __DIR__ . '/includes/validation.php';
-
-require_permission('users.view');
-
-$pageTitle = 'Manajemen Pengguna';
-$activeMenu = 'users';
+require_permission('users.manage');
 $db = get_db();
-$me = current_user();
-
-$roles = $db->query('SELECT * FROM roles ORDER BY id')->fetchAll();
-
-// --- Aksi POST ---------------------------------------------------------------
+$pageTitle = 'Akun Grup'; $activeMenu = 'users';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_permission('users.manage');
-    csrf_require();
-    validate_form_input('users.php');
+    csrf_require(); validate_form_input('users.php');
     $action = post_param('action');
-
-    if ($action === 'create') {
-        $name = post_param('name');
-        $username = post_param('username');
-        $email = post_param('email');
-        $password = (string) ($_POST['password'] ?? '');
-        $roleId = (int) ($_POST['role_id'] ?? 0);
-
-        if ($name === '' || $username === '' || $email === '' || strlen($password) < 8 || $roleId <= 0) {
-            flash('error', 'Semua kolom wajib diisi dan password minimal 8 karakter.');
-        } else {
-            try {
-                $stmt = $db->prepare(
-                    'INSERT INTO users (role_id, name, username, email, password_hash, is_active)
-                     VALUES (:role, :name, :username, :email, :hash, 1)'
-                );
-                $stmt->execute([
-                    ':role' => $roleId, ':name' => $name, ':username' => $username, ':email' => $email,
-                    ':hash' => password_hash($password, PASSWORD_DEFAULT),
-                ]);
-                $newId = (int) $db->lastInsertId();
-                log_activity('user.create', 'user', (string) $newId, 'Membuat akun ' . $username);
-                flash('success', 'Pengguna berhasil dibuat.');
-            } catch (PDOException $e) {
-                error_log('user.create: ' . $e->getMessage());
-                flash('error', 'Gagal membuat pengguna. Username atau email mungkin sudah dipakai.');
-            }
+    $id = (int) ($_POST['id'] ?? 0);
+    try {
+        $db->beginTransaction();
+        // Serialize role changes/password resets and preserve one active group admin.
+        $db->query("SELECT id FROM roles WHERE name IN ('admin','anggota') ORDER BY id FOR UPDATE")->fetchAll();
+        $target = null;
+        if ($action !== 'create') {
+            $stmt = $db->prepare('SELECT u.*,r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? FOR UPDATE');
+            $stmt->execute([$id]); $target = $stmt->fetch();
+            if (!$target) { throw new DomainException('Akun tidak ditemukan dalam grup ini.'); }
         }
-        redirect('users.php');
-    }
-
-    if ($action === 'update') {
-        $id = (int) ($_POST['id'] ?? 0);
-        $name = post_param('name');
-        $email = post_param('email');
-        $roleId = (int) ($_POST['role_id'] ?? 0);
-        $active = (int) ($_POST['is_active'] ?? 1) === 1 ? 1 : 0;
-
-        if ($id <= 0 || $name === '' || $email === '' || $roleId <= 0) {
-            flash('error', 'Data pengguna tidak valid.');
-        } elseif ($id === (int) $me['id'] && ($active === 0 || $roleId !== (int) $me['role_id'])) {
-            flash('error', 'Anda tidak dapat menonaktifkan akun sendiri.');
-        } else {
-            try {
-                $db->beginTransaction();
-                $owners = $db->query("SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name='owner' AND u.is_active=1 FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
-                $ownerRole = (int) $db->query("SELECT id FROM roles WHERE name='owner'")->fetchColumn();
-                if (count($owners) === 1 && (int) $owners[0] === $id && ($roleId !== $ownerRole || !$active)) {
-                    $db->rollBack(); flash('error','Owner aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'); redirect('users.php');
+        if ($action === 'reset_password') {
+            $password = (string) ($_POST['password'] ?? '');
+            if (strlen($password)<8 || strlen($password)>72) { throw new DomainException('Password harus 8–72 byte.'); }
+            $db->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($password,PASSWORD_DEFAULT),$id]);
+        } elseif (in_array($action,['create','update'],true)) {
+            $role = post_param('role');
+            if (!in_array($role,['admin','anggota'],true)) { throw new DomainException('Role hanya admin atau anggota.'); }
+            $name = post_param('name'); $email = post_param('email'); $username = post_param('username');
+            $active = post_param('is_active','1') === '1' ? 1 : 0;
+            if ($name === '' || !filter_var($email,FILTER_VALIDATE_EMAIL)) { throw new DomainException('Nama dan email valid wajib diisi.'); }
+            $memberId = $role === 'anggota' ? (int) ($_POST['member_id'] ?? 0) : null;
+            if ($role === 'anggota') {
+                $stmt = $db->prepare('SELECT id FROM members WHERE id=? FOR UPDATE');
+                $stmt->execute([$memberId]);
+                if (!$stmt->fetchColumn()) { throw new DomainException('Akun anggota wajib dihubungkan ke anggota grup ini.'); }
+            }
+            $stmt = $db->prepare('SELECT id FROM roles WHERE name=?'); $stmt->execute([$role]); $roleId = $stmt->fetchColumn();
+            if (!$roleId) { throw new DomainException('Jalankan migrasi role grup terlebih dahulu.'); }
+            if ($action === 'update') {
+                $self = !is_superadmin() && $id === (int) current_user()['id'];
+                if ($self && (!$active || $role !== 'admin')) { throw new DomainException('Admin tidak dapat menonaktifkan/menurunkan akun sendiri.'); }
+                if ($target['role_name'] === 'admin' && (int) $target['is_active'] && (!$active || $role !== 'admin')) {
+                    $admins = (int) $db->query("SELECT COUNT(*) FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name='admin' AND u.is_active=1")->fetchColumn();
+                    if ($admins <= 1) { throw new DomainException('Admin aktif terakhir wajib dipertahankan.'); }
                 }
-                $stmt = $db->prepare('UPDATE users SET name = :name, email = :email, role_id = :role, is_active = :active WHERE id = :id');
-                $stmt->execute([':name' => $name, ':email' => $email, ':role' => $roleId, ':active' => $active, ':id' => $id]);
-                $db->commit();
-                log_activity('user.update', 'user', (string) $id, 'Mengubah akun #' . $id);
-                flash('success', 'Pengguna berhasil diperbarui.');
-            } catch (PDOException $e) {
-                if ($db->inTransaction()) { $db->rollBack(); }
-                error_log('user.update: ' . $e->getMessage());
-                flash('error', 'Gagal memperbarui pengguna.');
+                $db->prepare('UPDATE users SET name=?,email=?,role_id=?,member_id=?,is_active=? WHERE id=?')->execute([$name,$email,$roleId,$memberId,$active,$id]);
+            } else {
+                $password = (string) ($_POST['password'] ?? '');
+                if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/D',$username) || strlen($password)<8 || strlen($password)>72) { throw new DomainException('Username 3–50 karakter dan password 8–72 byte wajib diisi.'); }
+                $db->prepare('INSERT INTO users (role_id,member_id,name,username,email,password_hash,is_active) VALUES (?,?,?,?,?,?,?)')->execute([$roleId,$memberId,$name,$username,$email,password_hash($password,PASSWORD_DEFAULT),$active]);
+                $id = (int) $db->lastInsertId();
             }
-        }
-        redirect('users.php');
+        } else { throw new DomainException('Aksi tidak dikenal.'); }
+        $db->commit(); log_activity('user.'.$action,'user',(string) $id,'Mengelola akun grup');
+        flash('success','Akun berhasil disimpan.');
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        error_log('Kelola akun gagal: '.$error->getMessage());
+        flash('error',$error instanceof DomainException ? $error->getMessage() : 'Gagal menyimpan. Username/email/tautan anggota mungkin sudah dipakai.');
     }
-
-    if ($action === 'reset_password') {
-        $id = (int) ($_POST['id'] ?? 0);
-        $password = (string) ($_POST['password'] ?? '');
-        if ($id <= 0 || strlen($password) < 8) {
-            flash('error', 'Password baru minimal 8 karakter.');
-        } else {
-            try {
-                $stmt = $db->prepare('UPDATE users SET password_hash = :hash WHERE id = :id');
-                $stmt->execute([':hash' => password_hash($password, PASSWORD_DEFAULT), ':id' => $id]);
-                log_activity('user.reset_password', 'user', (string) $id, 'Reset password akun #' . $id);
-                flash('success', 'Password berhasil direset.');
-            } catch (PDOException $e) {
-                error_log('user.reset_password: ' . $e->getMessage());
-                flash('error', 'Gagal mereset password.');
-            }
-        }
-        redirect('users.php');
-    }
+    redirect('users.php');
 }
-
-$users = $db->query(
-    'SELECT u.*, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.name'
-)->fetchAll();
-
 $editUser = null;
 if (isset($_GET['edit'])) {
-    $stmt = $db->prepare('SELECT * FROM users WHERE id = :id LIMIT 1');
-    $stmt->execute([':id' => (int) $_GET['edit']]);
-    $editUser = $stmt->fetch() ?: null;
+    $stmt = $db->prepare('SELECT u.*,r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?');
+    $stmt->execute([(int) $_GET['edit']]); $editUser = $stmt->fetch() ?: null;
+    if (!$editUser) { http_response_code(404); exit('Akun tidak ditemukan.'); }
 }
-
-require __DIR__ . '/includes/layout_header.php';
+$users = $db->query('SELECT u.*,r.name AS role_name,m.member_code FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN members m ON m.id=u.member_id ORDER BY u.name')->fetchAll();
+$members = $db->query('SELECT id,member_code,full_name FROM members ORDER BY full_name')->fetchAll();
+require __DIR__.'/includes/layout_header.php';
 ?>
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-  <div class="bg-white rounded-xl border border-gray-200 p-5 h-fit">
-    <h2 class="font-semibold mb-4"><?= $editUser ? 'Edit Pengguna' : 'Tambah Pengguna' ?></h2>
-    <form method="post" action="users.php" class="space-y-3 text-sm">
-      <?= csrf_field() ?>
-      <input type="hidden" name="action" value="<?= $editUser ? 'update' : 'create' ?>">
-      <?php if ($editUser): ?><input type="hidden" name="id" value="<?= e((string) $editUser['id']) ?>"><?php endif; ?>
-      <div>
-        <label class="block font-medium mb-1">Nama *</label>
-        <input name="name" required class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e($editUser['name'] ?? '') ?>">
-      </div>
-      <?php if (!$editUser): ?>
-      <div>
-        <label class="block font-medium mb-1">Username *</label>
-        <input name="username" required class="w-full border border-gray-300 rounded-lg px-3 py-2" value="">
-      </div>
-      <?php endif; ?>
-      <div>
-        <label class="block font-medium mb-1">Email *</label>
-        <input name="email" type="email" required class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e($editUser['email'] ?? '') ?>">
-      </div>
-      <div>
-        <label class="block font-medium mb-1">Role *</label>
-        <select name="role_id" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
-          <?php foreach ($roles as $r): ?>
-            <option value="<?= e((string) $r['id']) ?>" <?= ($editUser && (int) $editUser['role_id'] === (int) $r['id']) ? 'selected' : '' ?>><?= e(ucfirst($r['name'])) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <?php if (!$editUser): ?>
-      <div>
-        <label class="block font-medium mb-1">Password * (min. 8 karakter)</label>
-        <input name="password" type="password" required minlength="8" class="w-full border border-gray-300 rounded-lg px-3 py-2">
-      </div>
-      <?php else: ?>
-      <div>
-        <label class="block font-medium mb-1">Status</label>
-        <select name="is_active" class="w-full border border-gray-300 rounded-lg px-3 py-2">
-          <option value="1" <?= (int) $editUser['is_active'] === 1 ? 'selected' : '' ?>>Aktif</option>
-          <option value="0" <?= (int) $editUser['is_active'] === 0 ? 'selected' : '' ?>>Nonaktif</option>
-        </select>
-      </div>
-      <?php endif; ?>
-      <div class="flex gap-2">
-        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 font-medium"><?= $editUser ? 'Simpan' : 'Tambah' ?></button>
-        <?php if ($editUser): ?><a href="users.php" class="px-4 py-2 border border-gray-300 rounded-lg">Batal</a><?php endif; ?>
-      </div>
-    </form>
-
-    <?php if ($editUser): ?>
-    <form method="post" action="users.php" class="mt-4 pt-4 border-t border-gray-200 space-y-2 text-sm" data-confirm="Reset password pengguna ini?">
-      <?= csrf_field() ?>
-      <input type="hidden" name="action" value="reset_password">
-      <input type="hidden" name="id" value="<?= e((string) $editUser['id']) ?>">
-      <label class="block font-medium">Password Baru (min. 8 karakter)</label>
-      <input name="password" type="password" required minlength="8" class="w-full border border-gray-300 rounded-lg px-3 py-2">
-      <button type="submit" class="bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg px-4 py-2 font-medium">Reset Password</button>
-    </form>
-    <?php endif; ?>
-  </div>
-
-  <div class="xl:col-span-2 bg-white rounded-xl border border-gray-200">
-    <div class="table-responsive">
-      <table class="min-w-full text-sm">
-        <thead class="bg-gray-50 text-gray-500 text-left">
-          <tr>
-            <th class="px-5 py-3 font-medium">Nama</th>
-            <th class="px-5 py-3 font-medium">Username</th>
-            <th class="px-5 py-3 font-medium">Role</th>
-            <th class="px-5 py-3 font-medium">Status</th>
-            <th class="px-5 py-3 font-medium">Login Terakhir</th>
-            <th class="px-5 py-3 font-medium">Aksi</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100">
-          <?php foreach ($users as $u): ?>
-            <tr>
-              <td class="px-5 py-3 font-medium"><?= e($u['name']) ?><?php if ((int) $u['id'] === (int) $me['id']): ?> <span class="badge badge-blue">Anda</span><?php endif; ?></td>
-              <td class="px-5 py-3"><?= e($u['username']) ?></td>
-              <td class="px-5 py-3"><span class="badge badge-gray capitalize"><?= e($u['role_name']) ?></span></td>
-              <td class="px-5 py-3"><?php if ((int) $u['is_active'] === 1): ?><span class="badge badge-green">Aktif</span><?php else: ?><span class="badge badge-red">Nonaktif</span><?php endif; ?></td>
-              <td class="px-5 py-3"><?= e(format_datetime($u['last_login_at'])) ?></td>
-              <td class="px-5 py-3"><a href="users.php?edit=<?= e((string) $u['id']) ?>" class="text-blue-600 hover:underline">Edit</a></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
-<?php require __DIR__ . '/includes/layout_footer.php'; ?>
+<section class="bg-white border rounded-xl p-5 h-fit">
+<h2 class="font-semibold mb-4"><?= $editUser ? 'Edit Akun' : 'Tambah Akun' ?></h2>
+<form method="post" class="space-y-3 text-sm">
+<?= csrf_field() ?><input type="hidden" name="action" value="<?= $editUser ? 'update':'create' ?>">
+<?php if ($editUser): ?><input type="hidden" name="id" value="<?= e((string) $editUser['id']) ?>"><?php endif; ?>
+<?php foreach (['name'=>'Nama','email'=>'Email'] as $key=>$label): ?>
+<label class="block"><?= e($label) ?><input name="<?= e($key) ?>" type="<?= $key==='email' ? 'email':'text' ?>" required maxlength="100" class="block w-full border rounded-lg p-2" value="<?= e($editUser[$key] ?? '') ?>"></label>
+<?php endforeach; ?>
+<?php if (!$editUser): ?>
+<label class="block">Username<input name="username" required pattern="[A-Za-z0-9_.-]{3,50}" class="block w-full border rounded-lg p-2" autocomplete="off"></label>
+<label class="block">Password<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" class="block w-full border rounded-lg p-2"></label>
+<?php endif; ?>
+<label class="block">Role<select name="role" class="block w-full border rounded-lg p-2"><option value="admin" <?= ($editUser['role_name'] ?? '')==='admin' ? 'selected':'' ?>>Admin grup</option><option value="anggota" <?= ($editUser['role_name'] ?? '')==='anggota' ? 'selected':'' ?>>Anggota (data pribadi)</option></select></label>
+<label class="block">Tautan anggota (wajib untuk role anggota)<select name="member_id" class="block w-full border rounded-lg p-2"><option value="">— Tidak ada (Admin) —</option>
+<?php foreach ($members as $m): ?><option value="<?= e((string) $m['id']) ?>" <?= (int) ($editUser['member_id'] ?? 0)===(int) $m['id'] ? 'selected':'' ?>><?= e($m['member_code'].' — '.$m['full_name']) ?></option><?php endforeach; ?>
+</select></label>
+<label class="block">Status<select name="is_active" class="block w-full border rounded-lg p-2"><option value="1">Aktif</option><option value="0" <?= $editUser && !(int) $editUser['is_active'] ? 'selected':'' ?>>Nonaktif</option></select></label>
+<button class="bg-blue-600 text-white px-4 py-2 rounded-lg">Simpan</button> <a href="users.php" class="text-blue-600">Batal / form baru</a>
+</form>
+<?php if ($editUser): ?>
+<form method="post" class="border-t mt-4 pt-4 space-y-2" data-confirm="Reset password akun ini?">
+<?= csrf_field() ?><input type="hidden" name="action" value="reset_password"><input type="hidden" name="id" value="<?= e((string) $editUser['id']) ?>">
+<label>Password baru<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" class="w-full border rounded-lg p-2"></label>
+<button class="bg-yellow-600 text-white p-2 rounded-lg">Reset Password</button>
+</form>
+<?php endif; ?>
+</section>
+<section class="xl:col-span-2 bg-white border rounded-xl overflow-auto">
+<table class="w-full text-sm text-left"><thead class="bg-gray-50"><tr><th class="p-3">Nama / Username</th><th>Role</th><th>Tautan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+<?php foreach ($users as $u): ?><tr class="border-t"><td class="p-3"><?= e($u['name']) ?><div class="text-gray-500"><?= e($u['username']) ?></div></td><td><?= e($u['role_name']) ?></td><td><?= e($u['member_code'] ?? '—') ?></td><td><?= (int) $u['is_active'] ? 'Aktif':'Nonaktif' ?></td><td><a class="text-blue-600" href="users.php?edit=<?= e((string) $u['id']) ?>">Edit</a></td></tr><?php endforeach; ?>
+</tbody></table>
+</section></div>
+<?php require __DIR__.'/includes/layout_footer.php'; ?>

@@ -43,3 +43,24 @@ function get_db(): PDO
     $pdo->exec('SET time_zone = ' . $pdo->quote($offset));
     return $pdo;
 }
+
+/** Platform credentials are server-side only and never selected by group input. */
+function get_control_db(): PDO
+{
+    static $db = null;
+    if ($db instanceof PDO) { return $db; }
+    if (env('CONTROL_DB_NAME') === '' || !preg_match('/^[A-Za-z0-9_]+$/D', env('CONTROL_DB_NAME'))) {
+        throw new RuntimeException('Database platform belum dikonfigurasi.');
+    }
+    $db = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', env('CONTROL_DB_HOST','127.0.0.1'), env('CONTROL_DB_PORT','3306'), env('CONTROL_DB_NAME')), env('CONTROL_DB_USER'), env('CONTROL_DB_PASS'), [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+    $offset = (new DateTimeImmutable('now',new DateTimeZone(APP_TIMEZONE)))->format('P');
+    $db->exec('SET time_zone = '.$db->quote($offset));
+    return $db;
+}
+
+/** Separate read-only connection for platform overview; does not change request's group context. */
+function inspect_group_db(array $tenant): PDO
+{
+    if (PHP_SAPI !== 'cli' && (!function_exists('is_superadmin') || !is_superadmin())) { throw new RuntimeException('Akses platform diperlukan.'); }
+    return new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $tenant['db_host'],$tenant['db_port'],$tenant['db_name']), $tenant['db_user'],$tenant['db_pass'], [PDO::ATTR_TIMEOUT=>3,PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+}

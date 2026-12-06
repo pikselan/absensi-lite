@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([
                     ':member' => $memberId, ':uid' => $uid,
                     ':label' => $label !== '' ? $label : null,
-                    ':by' => current_user()['id'],
+                    ':by' => local_actor_id(),
                 ]);
                 $newId = (int) $db->lastInsertId();
                 log_activity('card.create', 'rfid_card', (string) $newId, 'Registrasi kartu UID ' . $uid . ' ke anggota #' . $memberId);

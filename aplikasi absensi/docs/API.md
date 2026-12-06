@@ -6,6 +6,8 @@ Base URL: `https://DOMAIN-ANDA`. Gunakan TLS valid dan verifikasi sertifikat di 
 
 **Wajib pada semua endpoint:** header `X-Tenant-Id: kantor-a`. Kode harus sesuai instansi saat perangkat didaftarkan. Tanpa kode, kode tidak dikenal/nonaktif, atau token salah instansi: ditolak (401; perangkat nonaktif tetap 403). Kode instansi bukan pengganti token. Tidak ada fallback database global. Data dan Transaction ID independen antar instansi. Lihat MULTI_TENANT.md untuk migrasi instalasi lama.
 
+Akun web Superadmin/Admin/Anggota bukan autentikasi perangkat. Superadmin mengakses data lewat console website; token perangkat tetap hanya berlaku pada satu grup. Portal Anggota tidak memiliki endpoint mutasi atau akses daftar/CSV umum. Pergantian model role tidak mengubah format scan/heartbeat selain kewajiban kode grup yang sudah ada.
+
 ## Semua endpoint
 
 - Metode **POST**, `Content-Type: application/json`.

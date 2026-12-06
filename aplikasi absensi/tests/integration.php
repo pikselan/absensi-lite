@@ -47,4 +47,25 @@ verify($engine->processScan($device, 'A1B2C3D4', 'test-transaction-007')['data']
 verify($engine->processScan($device, 'A1B2C3D4', 'test-transaction-008')['status']==='already_checked_out', 'satu check-out per hari');
 verify($engine->processScan($device, 'invalid!', 'test-transaction-009')['status']==='invalid', 'UID tidak valid');
 verify((int) $db->query("SELECT COUNT(*) FROM attendance_records WHERE transaction_id='test-transaction-001'")->fetchColumn()===1, 'unique transaction');
+// Migration tests deliberately add legacy accounts without deleting any fixtures.
+require_once __DIR__.'/../src/RoleMigration.php';
+require_once __DIR__.'/../src/PersonalData.php';
+$db->exec("INSERT INTO roles(name) VALUES ('owner'),('operator'),('viewer'),('superadmin')");
+foreach (['owner','operator','viewer','superadmin'] as $legacy) {
+    $stmt = $db->prepare("INSERT INTO users(role_id,name,username,email,password_hash) VALUES ((SELECT id FROM roles WHERE name=?),?,?,?,?)");
+    $stmt->execute([$legacy,$legacy,$legacy,$legacy.'@example.test',password_hash('test-password',PASSWORD_DEFAULT)]);
+}
+$before = (int) $db->query('SELECT COUNT(*) FROM attendance_records')->fetchColumn();
+$migration = migrate_group_roles($db);
+verify($migration['admins']===1 && $migration['disabled_legacy']===3,'migrasi role legacy aman');
+verify((int) $db->query("SELECT COUNT(*) FROM users u JOIN roles r ON r.id=u.role_id WHERE u.username='owner' AND r.name='admin' AND u.is_active=1")->fetchColumn()===1,'owner menjadi admin grup bukan superadmin');
+verify((int) $db->query("SELECT COUNT(*) FROM users u JOIN roles r ON r.id=u.role_id WHERE u.username IN ('operator','viewer','superadmin') AND r.name='anggota' AND u.is_active=0 AND u.member_id IS NULL")->fetchColumn()===3,'role legacy lain dinonaktifkan tanpa tebakan tautan');
+verify((int) $db->query('SELECT COUNT(*) FROM attendance_records')->fetchColumn()===$before,'histori tidak berubah oleh migrasi');
+verify(migrate_group_roles($db)['already_applied']===true,'migrasi idempoten');
+$stmt = $db->prepare("UPDATE users SET member_id=?,is_active=1 WHERE username='operator'"); $stmt->execute([$member]);
+verify(personal_profile($db,['role_name'=>'anggota','member_id'=>$member])['member_code']==='TEST-1','akun tertaut melihat profil sendiri');
+try {
+    $stmt = $db->prepare("UPDATE users SET member_id=? WHERE username='viewer'"); $stmt->execute([$member]);
+    verify(false,'satu identitas anggota satu akun');
+} catch (PDOException $error) { verify(true,'satu identitas anggota satu akun'); }
 echo "$count pemeriksaan integrasi lulus. Database uji dipertahankan untuk inspeksi.\n";

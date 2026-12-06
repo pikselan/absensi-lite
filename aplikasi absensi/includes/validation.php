@@ -15,6 +15,7 @@ function validate_form_input(string $returnPage): void
         flash('error','Format email tidak valid.'); redirect($returnPage);
     }
     foreach (['id','member_id','role_id'] as $key) {
+        if ($key === 'member_id' && ($_POST[$key] ?? null) === '') { continue; }
         if (isset($_POST[$key]) && (!is_string($_POST[$key]) || !ctype_digit($_POST[$key]) || (int) $_POST[$key]<1)) {
             flash('error','Identitas data tidak valid.'); redirect($returnPage);
         }

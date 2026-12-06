@@ -1,55 +1,57 @@
-# Isolasi multi-instansi (database per instansi)
+# Multi grup dan tiga jenis akun
 
-Satu website/PHP deployment melayani banyak kantor, dengan **database dan user database berbeda untuk setiap instansi**. Seluruh tabel, termasuk roles, users, members, kartu, perangkat, records, settings dan audit berada di database masing-masing. Tidak ada query dashboard/laporan lintas instansi dan tidak ada akses Super Admin lewat website. Owner adalah Owner instansi, bukan pemilik seluruh platform.
+## Model akses
 
-## Alur
+**Superadmin** adalah akun platform global, bukan role pada tabel users grup. Database platform menyimpan `platform_users` dan `platform_logs`. Superadmin login dengan jenis **Superadmin**, tanpa kode grup. Halaman `groups.php` menampilkan ringkasan seluruh grup, termasuk status DB yang tidak tersedia dan audit platform. Tombol Kelola data membuka dashboard dan seluruh halaman pengelolaan dalam konteks grup pilihan. Superadmin dapat mengakses data grup nonaktif; login lokal/API perangkat tetap ditolak ketika grup nonaktif. Tidak ada query campur lintas grup pada halaman CRUD atau CSV: pilih satu grup dulu.
 
-- Login meminta **kode instansi + username + password**. Kode memilih konfigurasi terpercaya, kemudian password diverifikasi di database instansi itu. Kode instansi bukan rahasia/autentikasi.
-- Session menyimpan kode instansi hanya setelah login berhasil; identitas user diikat ke kode tersebut. Session versi lama harus login ulang. Parameter GET/POST/header pada halaman CRUD tidak dapat mengganti konteks session.
-- Konteks koneksi immutable sepanjang request. Tidak ada fallback ke database global jika kode hilang/tidak valid/nonaktif atau registry gagal dibaca.
-- ESP32 wajib menyertakan **`X-Tenant-Id: kantor-a`** di setiap endpoint. Token diverifikasi hanya terhadap perangkat di database instansi tersebut. Token A tidak memberikan akses ke B meskipun ID numerik/Device ID sama. Limiter perangkat diberi namespace instansi; limiter IP tetap global untuk perlindungan brute-force.
-- Username/email, kode anggota, UID dan Transaction ID boleh sama di instansi berbeda; tetap unik dalam satu instansi sesuai constraint yang ada. Pengaturan jam/zona waktu dan Owner aktif terakhir independen.
+**Admin** adalah pengelola grup sendiri. Dapat menambah Admin lain dan akun Anggota, mengelola data dan perangkat, reset password akun grup, laporan, CSV, pengaturan dan audit grup. Tidak dapat membuka console platform, mengganti grup lewat URL/POST, membuat atau reset akun Superadmin. Admin terakhir yang aktif tidak boleh dinonaktifkan/diturunkan; Admin tidak dapat menurunkan/nonaktifkan diri sendiri.
 
-## Menambah instansi (administrator server, bukan pengguna website)
+**Anggota** adalah akun baca-saja yang ditautkan ke `users.member_id`, unik dan FK ke `members.id` dalam database grup. Anggota hanya memiliki izin `personal.view`; dashboard pengelolaan, daftar anggota/kartu/perangkat, riwayat umum, CSV, akun, pengaturan dan audit ditolak backend (bukan sekadar menyembunyikan menu). Halaman pribadinya mengambil member_id dari identitas yang dibaca ulang dari DB setiap request; parameter ID/grup/export dari URL tidak mengubah identitas. Profil, kartu, riwayat dan jumlah/pagination semua memakai identitas itu. Tidak ada tombol mutasi/ekspor untuk Anggota. Akun tanpa tautan, nonaktif, atau anggota nonaktif tidak dapat login/melanjutkan sesi.
 
-1. Buat database kosong `absensi_kantor_a` ber-charset utf8mb4 dan akun DB **khusus** `absensi_kantor_a` dengan grant hanya pada database itu. Jangan memberi user A hak akses DB B. Jangan gunakan akun root atau satu user all-databases untuk runtime.
-2. Salin `config/tenants.example.json` ke lokasi privat misalnya `/etc/absensi/tenants.json`. Isi kode, nama, host, port, nama database, user/password. Contoh tidak mengandung kredensial aktual.
-3. Set `TENANTS_FILE="/etc/absensi/tenants.json"` di `.env`. File harus terbaca PHP-FPM dan CLI deploy, tetapi tidak dapat ditulis web worker; permission 640, parent directory terbatas. Registry asli tidak boleh di-Git/backup publik. Default path `config/tenants.json` juga diblokir web server, tetapi path di luar document root lebih disarankan.
-4. Registry menolak dua kode yang menunjuk host+port+nama database sama. Administrator tetap bertanggung jawab tidak memakai alias DNS berbeda yang menunjuk database fisik sama.
-5. Gunakan kredensial provisioning yang hanya berhak database baru saat instalasi; jalankan dari folder aplikasi:
+## Pemisahan database
+
+- Setiap grup memiliki database dan user database berbeda, grant hanya untuk database itu.
+- Platform memiliki database dan kredensial tersendiri; jangan gunakan DB grup untuk platform. Registry menolak host+port+nama DB yang sama antar grup atau dengan platform. Jangan menyiasati dengan alias host berbeda menuju DB fisik sama.
+- Registry privat hanya berisi konfigurasi koneksi terpercaya, bukan input nama database dari pengguna. Tidak di-Git, tidak writable oleh PHP worker. Disarankan di luar document root.
+- Kode grup bukan rahasia. Login lokal memerlukan kode + username + password; API perangkat memerlukan `X-Tenant-Id`, Device ID dan token yang cocok pada grup itu. Tidak ada API token global Superadmin untuk ESP32.
+- Username/email, kode anggota, UID, Device ID dan Transaction ID dapat sama antar grup, independen. Di dalam grup constraint unik tetap berlaku.
+- Konteks grup immutable dalam satu request. Perpindahan Superadmin hanya melalui POST + CSRF setelah akun global diperiksa ulang di DB platform; session ID dan CSRF dirotasi, token perangkat sekali-tampil dibersihkan. Form dari tab grup lama tidak dapat tertulis ke grup baru karena token CSRF sudah berbeda. Satu browser/session aktif hanya satu konteks grup; gunakan profil browser berbeda untuk akses bersamaan.
+- Status/role/tautan/password akun dibaca ulang setiap request. Reset password mencabut sesi lama pada request berikutnya. Sesi sebelum versi tiga role tidak diterima.
+- Audit Superadmin disimpan secara global dan diberi label Superadmin pada log grup. `created_by`, `registered_by`, `updated_by`, `activity_logs.user_id` memakai NULL untuk Superadmin: ID platform tidak pernah disamakan dengan ID akun lokal yang kebetulan sama.
+
+## Instalasi baru
+
+1. Backup konfigurasi server yang akan diubah. Siapkan DB platform kosong dan DB setiap grup kosong. Gunakan charset utf8mb4 dan InnoDB.
+2. Isi `CONTROL_DB_HOST/PORT/NAME/USER/PASS` di `.env`. Kredensial platform tidak perlu akses database grup.
+3. Salin `config/tenants.example.json` ke misalnya `/etc/absensi/tenants.json`, isi koneksi tiap grup. Set `TENANTS_FILE` ke path absolut itu. Permission 640, hanya terbaca deploy/PHP worker; web worker tidak boleh menulisnya.
+4. `php database/install-control.php`: membuat Superadmin (minimal password 12 byte). Installer menolak database berisi tabel. Input password terlihat; gunakan terminal privat. Tidak ada password default.
+5. `TENANT_ID=kantor-a php database/install.php`: membuat Admin grup A dan skema lokal baru. Ulangi B. Setelah instalasi, gunakan user runtime dengan SELECT/INSERT/UPDATE; hak DDL hanya untuk provisioning/migrasi terkontrol.
+6. Login Admin → tambah anggota → Akun Grup → tambah akun role Anggota dan pilih anggota yang sesuai. Tautan satu anggota/satu akun dijaga unique constraint. Tidak ada penautan otomatis berdasarkan nama/email.
+7. Login Superadmin untuk ringkasan dan pengelolaan semua grup. Penambahan DB/entri registry baru tetap dilakukan administrator VPS secara terkontrol; tidak ada pendaftaran perusahaan publik atau tombol provisioning palsu.
+
+## Upgrade database lama (wajib maintenance + backup)
+
+Tidak ada penghapusan, penggabungan, atau pemindahan record absensi/anggota/kartu/perangkat. Model database-per-grup tetap dipertahankan untuk menghindari migrasi seluruh data menjadi baris campuran.
+
+1. Tutup traffic website/API sementara. Backup konsisten **setiap database grup**, `.env`, registry, dan konfigurasi web server. Simpan di luar document root, uji restore ke DB terpisah. Jangan menganggap opsi `--backup-confirmed` membuat backup otomatis: opsi itu hanya pengakuan operator bahwa backup sudah dilakukan.
+2. Masukkan setiap DB lama ke registry dengan kode yang benar. Jika sebelumnya hanya satu DB dan belum punya registry, `.env` lama `DB_NAME`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS` dapat dipakai sebagai satu grup dengan kode `utama` (atau LEGACY_GROUP_CODE). Kompatibilitas ini **hanya** jika file registry default tidak ada dan TENANTS_FILE tidak diset; registry eksplisit hilang/JSON rusak tidak pernah fallback ke DB lain. Login lokal boleh mengosongkan kode khusus mode lama ini. API tetap wajib kode grup.
+3. Jangan menimpa `.env`/registry lama dengan contoh. Tambahkan konfigurasi platform terpisah; **jangan mengubah database lama menjadi DB platform**. Jalankan installer platform hanya pada DB baru kosong.
+4. Dengan kredensial migrasi yang dibatasi database sasaran, jalankan untuk masing-masing grup:
 
    ```sh
-   TENANT_ID=kantor-a php database/install.php
+   TENANT_ID=kantor-a php database/migrate-roles.php --backup-confirmed
+   TENANT_ID=kantor-b php database/migrate-roles.php --backup-confirmed
    ```
 
-   Installer menampilkan instansi sasaran, menolak DB berisi, meminta Owner dan memasang schema yang sama. Setelah instalasi, ganti kredensial registry ke akun runtime SELECT/INSERT/UPDATE terbatas database itu. Jangan meninggalkan hak DDL pada web worker.
-6. Ulangi untuk `kantor-b` dengan DB/user/password berbeda. Login kantor A dengan kode `kantor-a`; login kantor B dengan kode `kantor-b`. Atur zona waktu sebelum transaksi pertama.
-7. Daftarkan perangkat dari session kantor yang benar, salin token sekali, dan kirim kode instansi bersamanya. Setelah firmware dibuat nanti, kode instansi menjadi bagian konfigurasi perangkat.
+5. Migrasi memeriksa tabel sumber, menambah `users.member_id` nullable + unique + FK, menyediakan role `admin`/`anggota`, dan mencatat versi `roles_v3`. Owner lama menjadi Admin grup (password/status dipertahankan). Admin lama tetap Admin. Operator, Viewer, dan role lokal tak dikenal (termasuk superadmin lokal) menjadi Anggota **nonaktif** dengan tautan NULL. Data akun tidak dihapus. Tidak ada peningkatan lokal menjadi global secara otomatis. Role legacy yang tak dipakai boleh tetap ada secara historis, tetapi tidak menjadi pilihan UI/izin runtime.
+6. Login Admin atau Superadmin → buka Akun Grup → periksa dan tautkan akun nonaktif ke identitas anggota yang tepat lalu aktifkan. Bila seseorang memang pengelola, Admin dapat memilih role Admin secara sadar. Jangan menebak tautan berdasarkan email/nama.
+7. Session versi lama dipaksa login ulang. Admin lama tanpa kolom member_id belum boleh login sampai migrasi; console Superadmin menandai grup belum siap, bukan menjalankan CRUD pada skema lama. Firmware/integrasi tetap harus mengirim X-Tenant-Id.
+8. Cocokkan jumlah anggota/kartu/perangkat/record dan sampel histori sebelum/sesudah. Jalankan pengujian akses tiga role sebelum membuka maintenance. Migrasi idempoten untuk versi yang sudah tercatat; DDL MySQL tidak atomik, jadi periksa dan perbaiki kegagalan parsial lalu ulangi. Jangan drop database/tabel untuk memperbaiki migrasi.
 
-Tidak ada pendaftaran perusahaan publik, pemindahan data antar instansi, pemilihan DB oleh input klien, atau switching tenant tanpa login ulang. Satu session browser aktif untuk satu instansi; gunakan profil browser terpisah bila perlu login A dan B bersamaan.
+Jika DB sumber pernah dimodifikasi di luar skema repository, lakukan inspeksi skema di staging terlebih dahulu. Tidak ada script yang menebak distribusi data yang sebelumnya tercampur dalam satu database. Rollback aplikasi setelah migrasi harus diuji dari backup di lingkungan terpisah; jangan restore secara membabi-buta di atas transaksi baru.
 
-## Instalasi lama (tanpa kehilangan data)
+## Batas keamanan dan verifikasi
 
-**Tidak perlu menambah tenant_id pada tabel lama** karena batas isolasi adalah database, bukan filter baris.
+Ini isolasi database, bukan isolasi proses: administrator server dan proses PHP memiliki akses sesuai kredensial registry. Lindungi VPS, registry, backup, log dan sesi. DB B mati tidak seharusnya membatalkan akses DB A; console menampilkan B tidak tersedia. Operasi platform memerlukan DB platform; akun lokal tetap dapat bekerja tanpa query DB platform.
 
-1. Aktifkan maintenance/tutup akses sementara. Backup konsisten database lama, `.env`, dan konfigurasi server; simpan di luar document root dan uji restore terpisah.
-2. Masukkan database lama sebagai **satu** entri registry (misalnya `kantor-a`) dengan user DB terbatas hanya database itu. Semua user/kartu/perangkat/record lama otomatis tetap milik instansi A; tidak ada pemindahan atau penghapusan data.
-3. Jangan jalankan installer pada database lama. `.env` DB_HOST/DB_NAME/DB_USER/DB_PASS lama tidak lagi dipakai runtime; routing hanya registry. Simpan backup konfigurasi privat lalu hapus kredensial usang dari konfigurasi aktif bila sudah terverifikasi.
-4. Buat database kosong dan Owner terpisah untuk B. Tidak ada penyalinan data A ke B.
-5. Semua user lama login ulang dengan kode instansi A. Tambahkan X-Tenant-Id pada integrasi API lama; tanpa header sekarang HTTP 401. Ini perubahan kontrak yang disengaja, bukan fallback tenant default yang bisa salah tujuan.
-6. Uji A/B sebelum membuka maintenance. Untuk rollback aplikasi, pulihkan kode/config lama; database lama tidak diubah oleh penambahan fitur ini. Jangan drop database lain.
-
-## Penonaktifan dan batas operasional
-
-Set `active:false` untuk menghentikan login, akses session berikutnya, dan API instansi. Request yang sudah berjalan dapat selesai. Setiap request membaca registry kembali. Jangan menghapus data untuk menonaktifkan instansi.
-
-DB terpisah memberikan isolasi kuat terhadap kelalaian filter SQL/IDOR antar instansi, tetapi bukan isolasi proses/host: administrator VPS dan proses PHP yang membaca registry memiliki akses sesuai kredensialnya. Lindungi server dan backup; organisasi dengan persyaratan lebih ketat dapat membutuhkan deployment terpisah. Registry lokal cocok untuk jumlah instansi terbatas; onboarding dilakukan operator server secara terkontrol.
-
-## Verifikasi wajib
-
-- Jalankan `python3 tests/tenancy.py`: uji routing A/B, tanpa tenant, kode asing/nonaktif, path injection, pergantian konteks, input GET, dan konfigurasi DB duplikat.
-- `tests/unit.php` dan guard API tetap dijalankan.
-- Di lingkungan MySQL, siapkan dua database **kosong** `absensi_test_*`, registry dua tenant uji, lalu `python3 tests/isolation.py tenant-test-a tenant-test-b`. Script menggunakan PHP native; mengisi fixture, menguji data A tak terlihat di B, Transaction ID independen, dan hash token A ditolak oleh database B.
-- Uji browser A/B dalam profil terpisah: gunakan ID numerik sama, ubah URL edit/member/filter/device/CSV/password reset; data/aksi hanya mengenai database session masing-masing. Verifikasi settings, audit, CSV, serta token API salah-instansi. Uji koneksi B mati tidak memengaruhi query DB A.
-
-Uji routing tanpa DB sudah dijalankan di sandbox. Integrasi dua database dan browser **belum dijalankan** karena MySQL/VPS tidak tersedia; script tersedia, bukan klaim hasil lulus.
+Uji MySQL dua grup, migrasi legacy, serta browser tiga role **wajib dijalankan di staging sebelum deployment**. Sandbox hanya memverifikasi lint, kebijakan akses, routing fail-closed, dan SQL pribadi menggunakan SQLite. Lihat TESTING.md untuk hasil nyata dan keterbatasan.

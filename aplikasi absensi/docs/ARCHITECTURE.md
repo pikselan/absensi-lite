@@ -1,69 +1,71 @@
-# Arsitektur dan aturan sistem
+# Arsitektur
 
-**Multi-instansi: database-per-tenant**, dengan registry privat, login berkode instansi dan header API X-Tenant-Id. Owner/RBAC serta seluruh tabel terpisah per database. Lihat MULTI_TENANT.md.
+PHP Native server-rendered + PDO prepared statements asli + Tailwind CDN + Vanilla JavaScript/Fetch. Tidak ada framework besar, SPA, layanan background wajib atau dependency npm/Composer produksi.
 
-PHP Native server-rendered, PDO MySQL prepared statements asli, Tailwind CDN, Vanilla JavaScript. Form menggunakan POST + CSRF + redirect + flash. Dashboard diperbarui lewat Fetch setiap 30 detik saat tab aktif, tanpa SPA. Tidak ada dependensi npm/Composer untuk produksi.
+## Modul
 
-## Struktur
+- `config/config.php`: environment privat, session strict/HttpOnly/SameSite/Secure pada HTTPS, error handler umum.
+- `config/tenancy.php`: registry grup, validasi koneksi, kompatibilitas single-group lama, konteks immutable per request.
+- `config/database.php`: `get_db()` database grup terpilih, `get_control_db()` database platform, `inspect_group_db()` ringkasan Superadmin tanpa mengubah konteks CRUD.
+- `includes/auth.php`: tiga role, pembacaan ulang identitas/tautan/password/status, guard halaman, audit lokal/global, ID aktor lokal nullable.
+- `login.php`/`logout.php`: login grup atau platform, rate limit IP, password hashing/verifikasi, regenerasi session dan logout POST+CSRF.
+- `groups.php`: ringkasan semua grup, pemilihan grup Superadmin lewat POST+CSRF, audit platform.
+- `personal.php` + `src/PersonalData.php`: halaman baca-saja untuk identitas/kartu/riwayat milik Anggota terautentikasi saja.
+- `users.php`: kelola akun Admin/Anggota grup, tautan anggota unik, reset password, perlindungan Admin terakhir.
+- Halaman lokal lain: dashboard, anggota, kartu RFID, perangkat, riwayat, laporan/CSV, pengaturan dan audit lokal. Seluruhnya memerlukan izin pengelola di backend.
+- `api/bootstrap.php`/`device_auth.php`: metode, HTTPS, JSON, ukuran body, limiter IP/perangkat bernamespace grup, autentikasi perangkat aktif.
+- `src/AttendanceEngine.php`: transaksi scan dan validasi aturan.
+- `database/`: schema grup/platform, installer database kosong dan migrasi role legacy additive.
+- `tests/`, `docs/`, `storage/rate_limits/`: pengujian, panduan, data limiter privat.
 
-- `config/`: environment, session/error handler, PDO.
-- `includes/`: RBAC, layout, validasi, CSRF, helper, rate limiter.
-- Halaman root: login/logout, dashboard, anggota, RFID, perangkat, riwayat, laporan, pengaturan, pengguna, audit.
-- `api/bootstrap.php` dan `device_auth.php`: JSON/HTTPS/method/size/rate limit/auth.
-- `api/v1/`: health, heartbeat, scan.
-- `src/AttendanceEngine.php`: validasi dan transaksi scan.
-- `database/`: skema non-destruktif dan installer CLI database kosong.
-- `storage/rate_limits/`: data limiter privat (tidak di-Git).
-- `tests/`: unit, guard HTTP, integrasi MySQL khusus database uji.
-- `docs/`: API, deployment, arsitektur, hasil pengujian.
+## Matriks akses
+
+| Kemampuan | Superadmin | Admin | Anggota |
+|---|---|---|---|
+| Ringkasan semua grup, audit platform, pilih grup | Ya | Tidak | Tidak |
+| Dashboard, anggota, kartu, perangkat, riwayat umum, laporan | Semua grup lewat konteks terpilih | Grup sendiri | Tidak |
+| CRUD/nonaktif/reset token, pengaturan, CSV, audit grup | Semua grup lewat konteks terpilih | Grup sendiri | Tidak |
+| Kelola akun Admin/Anggota dan reset password grup | Semua grup lewat konteks terpilih | Grup sendiri | Tidak |
+| Profil/kartu/riwayat pribadi baca-saja | Melalui pengelolaan data | Melalui pengelolaan data | Hanya identitas tertaut miliknya |
+| Membuat Superadmin | Installer CLI platform terkontrol | Tidak | Tidak |
+
+Tidak ada role Owner/Operator/Viewer pada runtime baru. Role lama diproses oleh migrasi, bukan dipetakan diam-diam saat otorisasi. Role superadmin di tabel lokal tidak dipercaya. Superadmin sah selalu dibaca dari platform_users dalam DB platform.
 
 ## ERD
+
+Setiap grup memiliki skema berikut secara independen:
 
 ```mermaid
 erDiagram
     roles ||--o{ users : role_id
+    members o|--o| users : member_id_unique
     users o|--o{ members : created_by
-    users o|--o{ devices : created_by
     users o|--o{ rfid_cards : registered_by
-    users o|--o{ activity_logs : user_id
+    users o|--o{ devices : created_by
     users o|--o{ attendance_settings : updated_by
+    users o|--o{ activity_logs : user_id
     members ||--o{ rfid_cards : member_id
     members o|--o{ attendance_records : member_id
     rfid_cards o|--o{ attendance_records : card_id
     devices ||--o{ attendance_records : device_id
 ```
 
-Semua tabel InnoDB/utf8mb4. Unique: role, username, email user, kode anggota, UID, Device ID, Transaction ID. FK menjaga relasi; UI tidak menyediakan penghapusan data, hanya penonaktifan. Index waktu, anggota+waktu, perangkat+waktu, status dan UID mendukung pencarian/laporan. UID/Transaction ID tidak boleh berisi data pribadi.
+Platform terpisah: `platform_users ||--o{ platform_logs`. Log platform menyimpan kode grup sebagai label, bukan FK lintas database. Superadmin tidak diinsert ke tabel users grup; semua FK aktor lokal memakai NULL dengan identitas tercatat di log platform/deskripsi lokal.
 
-## Matriks akses
+Semua tabel InnoDB/utf8mb4. Unique: username/email user, member_id akun, kode anggota, UID, Device ID, Transaction ID dalam satu grup. FK menjaga integritas. UI tidak menghapus anggota/riwayat, hanya penonaktifan. Index anggota+waktu, perangkat+waktu, server_time/status/UID mendukung filter. Waktu DB dan PHP diselaraskan ke pengaturan grup.
 
-| Kemampuan | Owner | Admin | Operator | Viewer |
-|---|---|---|---|---|
-| Lihat dashboard, anggota, kartu, perangkat, riwayat, laporan | Ya | Ya | Ya | Ya |
-| Tambah/edit anggota dan kartu | Ya | Ya | Ya | Tidak |
-| Aktif/nonaktif anggota/kartu | Ya | Ya | Tidak | Tidak |
-| Daftar/edit/nonaktif/reset token perangkat | Ya | Ya | Tidak | Tidak |
-| Ekspor CSV | Ya | Ya | Ya | Tidak |
-| Pengaturan dan audit log | Ya | Ya | Tidak | Tidak |
-| Pengguna/role/password | Ya | Tidak | Tidak | Tidak |
+## Mesin absensi (tidak berubah kontraknya)
 
-Role/status pengguna dibaca ulang setiap request. Akun sendiri tidak dapat dinonaktifkan atau diturunkan role-nya; Owner aktif terakhir dilindungi lock. Sesi idle default 8 jam, cookie HttpOnly/SameSite Lax/Secure pada HTTPS, ID sesi diganti setelah login. Password user minimal 8 karakter (Owner installer 12), maksimum 72 byte untuk menghindari pemotongan bcrypt.
+1. Wajib X-Tenant-Id + Device ID/token pada semua endpoint; perangkat/grup harus aktif.
+2. Last seen diperbarui; heartbeat 60 detik, offline jika >180 detik tanpa komunikasi valid.
+3. Scan memakai transaksi DB dengan lock singleton settings dan perangkat; cek ulang kredensial untuk race reset/nonaktif.
+4. Transaction ID sama+perangkat+UID sama: replay hasil/waktu asli tanpa insert baru. Payload/perangkat berbeda: konflik 409 tanpa bocor data anggota.
+5. UID dinormalisasi, kartu dan anggota divalidasi; scan sukses anggota dalam jendela duplikat ditolak, termasuk kartu lain miliknya.
+6. Tipe dari jendela jam; di luar jam ditolak kecuali opsi allow_outside_window. Tetap hanya satu sukses per tipe per tanggal. Check-out tidak mensyaratkan check-in pada versi ini.
+7. Waktu server NOW(), bukan jam perangkat; terlambat menurut aturan. Penolakan bisnis disimpan, malformed/tidak terautentikasi ditolak sebelum engine. Token tidak disimpan di payload.
 
-## Mesin absensi
+Tidak mendukung shift lintas tengah malam, libur/ketidakhadiran, sinkronisasi offline firmware, atau public company signup. Jendela tidak tumpang-tindih. Zona waktu tak boleh diganti setelah ada record tanpa migrasi waktu terencana. Laporan menghitung data sukses yang benar-benar ada, bukan asumsi hari kerja.
 
-1. Auth perangkat aktif, limiter IP/perangkat, sentuh last seen.
-2. Mulai transaksi, lock singleton settings dan perangkat; validasi kredensial ulang untuk race reset/nonaktif.
-3. Cari ID transaksi: payload/perangkat sama mengembalikan status/record/waktu lama; berbeda konflik tanpa data anggota.
-4. Validasi UID, kartu dan anggota (baris dikunci).
-5. Cegah scan sukses anggota yang sama dalam jendela duplikat, termasuk lintas kartu.
-6. Pilih tipe dari jendela check-in/out. Jika di luar dan opsi izinkan aktif, tipe berdasarkan transaksi terakhir hari itu. Tidak mendukung shift lintas tengah malam.
-7. Hanya satu sukses per tipe per anggota per tanggal kalender. Mode di luar jam tidak mengizinkan check-in/out berulang. Check-out tanpa check-in dapat dicatat dalam jendela check-out (tidak ada aturan wajib pasangan pada versi ini).
-8. Check-in setelah ambang late dianggap terlambat. Insert dengan NOW database, commit; kegagalan insert selalu error, bukan sukses palsu.
+## Keamanan/efisiensi
 
-Lock settings menyerialkan scan lintas perangkat, tepat untuk skala kecil dan memastikan transaksi atomik tanpa layanan tambahan. Penolakan bisnis disimpan; request malformed/tidak terautentikasi/perangkat nonaktif ditolak sebelum engine, tidak menjadi attendance record. Payload audit hanya UID+Transaction ID; token tidak disimpan dalam payload.
-
-Waktu DB dan PHP disamakan dengan zona terpilih. Zona waktu dikunci setelah ada record, sehingga histori lokal tidak bergeser tanpa migrasi. Indonesia (WIB/WITA/WIT) didukung. Tidak ada jadwal hari libur/shift, penghitungan tidak hadir, sinkronisasi offline firmware pada versi ini. Laporan menghitung transaksi sukses yang ada, bukan asumsi jumlah hari kerja.
-
-## Operasional keamanan
-
-Prepared statements asli, parameter pencarian terpisah, escape HTML pada output, validasi panjang/email/tanggal/UID backend, CSV formula escaping, CSRF semua mutasi website termasuk logout. Hash token/password menggunakan password_hash, verifikasi password_verify. Error umum ke pengguna, detail ke log server. .env/internal files diblokir web server. Limiter menggunakan hash nama file dan flock seluruh operasi; kegagalan storage tidak membypass limiter. Lihat DEPLOYMENT.md untuk permission, TLS, backup dan retensi.
+Prepared statements asli, output escape, validasi backend/CSRF semua mutasi website, penolakan IDOR melalui pemisahan DB dan identitas pribadi dari sesi. Password reset memutus sesi pada request berikutnya. Regenerasi ID/CSRF saat perpindahan grup Superadmin melindungi form tab lama. Limiter file menggunakan hash nama file dan flock, fail-closed jika storage gagal. CSV formula di-escape; query tanggal memakai range dan rekap dipaginasi. Dashboard refresh Fetch saat tab aktif. Scan diserialkan oleh lock pendek untuk skala VPS kecil; ukur beban sebelum memperbesar skala. Ringkasan platform membuat satu koneksi per grup berurutan; kegagalan satu grup ditampilkan terpisah.
