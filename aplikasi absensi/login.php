@@ -34,6 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Username dan password wajib diisi.';
     } else {
         try {
+            $tenantId = post_param('tenant_id');
+            tenant_context($tenantId);
             $stmt = get_db()->prepare(
                 'SELECT u.*, r.name AS role_name
                  FROM users u JOIN roles r ON r.id = u.role_id
@@ -48,7 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 // Login berhasil: perbarui session ID (cegah session fixation).
                 session_regenerate_id(true);
+                $_SESSION['tenant_id'] = $tenantId;
                 $_SESSION['user'] = [
+                    'tenant_id' => $tenantId,
                     'id' => (int) $user['id'],
                     'name' => $user['name'],
                     'username' => $user['username'],
@@ -84,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } catch (Throwable $e) {
             error_log('Login error: ' . $e->getMessage());
-            $error = 'Terjadi kesalahan sistem. Silakan coba lagi.';
+            $error = 'Kode instansi, username, atau password salah, atau layanan tidak tersedia.';
         }
     }
 }
@@ -116,6 +120,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <form method="post" action="login.php" class="space-y-4">
       <?= csrf_field() ?>
+      <div>
+        <label for="tenant_id" class="block text-sm font-medium mb-1">Kode Instansi</label>
+        <input id="tenant_id" name="tenant_id" required maxlength="50" pattern="[a-z0-9][a-z0-9-]{1,49}" autocomplete="organization" class="w-full border border-gray-300 rounded-lg px-3 py-2" value="<?= e(post_param('tenant_id')) ?>" placeholder="mis. kantor-a">
+      </div>
       <div>
         <label for="username" class="block text-sm font-medium mb-1">Username</label>
         <input id="username" name="username" type="text" required autocomplete="username"

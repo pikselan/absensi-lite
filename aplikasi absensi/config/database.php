@@ -6,7 +6,7 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/tenancy.php';
 
 function get_db(): PDO
 {
@@ -16,11 +16,12 @@ function get_db(): PDO
         return $pdo;
     }
 
-    $host = env('DB_HOST', '127.0.0.1');
-    $port = env('DB_PORT', '3306');
-    $name = env('DB_NAME', 'absensi_lite');
-    $user = env('DB_USER', 'root');
-    $pass = env('DB_PASS', '');
+    $tenant = tenant_context();
+    $host = $tenant['db_host'];
+    $port = $tenant['db_port'];
+    $name = $tenant['db_name'];
+    $user = $tenant['db_user'];
+    $pass = $tenant['db_pass'];
 
     $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $host, $port, $name);
 

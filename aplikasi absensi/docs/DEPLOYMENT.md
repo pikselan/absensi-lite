@@ -1,3 +1,5 @@
+> **Multi-instansi:** baca MULTI_TENANT.md terlebih dahulu. Koneksi runtime memakai registry privat `TENANTS_FILE`, bukan DB_* global. Setiap instansi wajib DB dan user database berbeda. Installer dipilih dengan `TENANT_ID=kantor-a`. Jangan menjalankan installer pada database lama.
+
 # Instalasi dan deployment
 
 ## Prasyarat
@@ -13,9 +15,9 @@
 1. Backup database, `.env`, serta konfigurasi web server lama sebelum mengganti aplikasi. Simpan backup di luar document root, akses terbatas. Uji restore di database terpisah.
 2. Buat database kosong dengan utf8mb4. Buat user instalasi yang hanya berhak pada database tersebut. **Jangan menjalankan installer pada database produksi yang sudah berisi tabel.**
 3. Salin folder `aplikasi absensi` ke path aplikasi, misalnya `/var/www/absensi`. Folder firmware tidak dipublikasikan.
-4. `cp .env.example .env`; isi DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS; pilih APP_TIMEZONE. `APP_ENV=production`, `APP_DEBUG=0`.
+4. `cp .env.example .env`; atur TENANTS_FILE ke registry privat dengan konfigurasi koneksi per instansi; pilih APP_TIMEZONE. `APP_ENV=production`, `APP_DEBUG=0`.
 5. `chmod 640 .env`; pemilik deploy, grup PHP-FPM. Kode read-only bagi web worker, hanya `storage/rate_limits` writable (`chmod 700`, pemilik web worker). Jangan gunakan chmod 777.
-6. Dari folder aplikasi: `php database/install.php`. Installer meminta akun Owner, memvalidasi input, dan menolak database tidak kosong. Input password terlihat: gunakan terminal privat. DDL MySQL tidak atomik; bila gagal parsial, inspeksi database uji dan gunakan database kosong baru, jangan menghapus data produksi.
+6. Dari folder aplikasi: `TENANT_ID=kantor-a php database/install.php`. Installer meminta akun Owner, memvalidasi input, dan menolak database tidak kosong. Input password terlihat: gunakan terminal privat. DDL MySQL tidak atomik; bila gagal parsial, inspeksi database uji dan gunakan database kosong baru, jangan menghapus data produksi.
 7. Setelah instalasi, gunakan akun DB runtime dengan SELECT, INSERT, UPDATE pada database aplikasi; tidak perlu DROP/ALTER/CREATE. Installer bukan migrator. Untuk perubahan skema berikutnya gunakan migrasi terencana dan backup.
 8. Tentukan zona waktu website di Pengaturan **sebelum transaksi pertama**. Waktu tersimpan sebagai DATETIME zona sistem terpilih. Setelah ada transaksi, perubahan zona waktu ditolak untuk menghindari kerusakan interpretasi histori; migrasi zona waktu butuh konversi data terencana. Jendela jam hanya mendukung hari yang sama, tidak melewati tengah malam, tidak tumpang-tindih.
 

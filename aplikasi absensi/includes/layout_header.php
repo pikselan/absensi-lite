@@ -39,7 +39,7 @@ function menu_active(string $menu, string $active): string
       <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">A</div>
       <div>
         <div class="font-semibold leading-tight"><?= e(APP_NAME) ?></div>
-        <div class="text-xs text-gray-500 leading-tight">Sistem Absensi RFID</div>
+        <div class="text-xs text-gray-500 leading-tight"><?= e(tenant_context()['name']) ?></div>
       </div>
     </div>
 

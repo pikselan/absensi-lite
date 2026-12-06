@@ -2,9 +2,10 @@
 /** Jalankan HANYA dengan database uji baru/kosong bernama absensi_test_*. */
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require_once __DIR__ . '/../config/config.php';
-if (!str_starts_with(env('DB_NAME'), 'absensi_test_')) { throw new RuntimeException('DB_NAME wajib absensi_test_*'); }
-$db = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', env('DB_HOST','127.0.0.1'), env('DB_PORT','3306'), env('DB_NAME')), env('DB_USER'), env('DB_PASS'), [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+require_once __DIR__ . '/../config/tenancy.php';
+$tenant = tenant_context();
+if (!str_starts_with($tenant['db_name'], 'absensi_test_')) { throw new RuntimeException('DB_NAME wajib absensi_test_*'); }
+$db = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $tenant['db_host'], $tenant['db_port'], $tenant['db_name']), $tenant['db_user'], $tenant['db_pass'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 if ($db->query('SHOW TABLES')->fetchColumn() !== false) { throw new RuntimeException('Database uji wajib kosong; tidak ada data dihapus.'); }
 $sql = preg_replace('/^--.*$/m', '', file_get_contents(__DIR__.'/../database/schema.sql'));
 foreach (explode(';', $sql) as $statement) { if (trim($statement) !== '') { $db->exec($statement); } }

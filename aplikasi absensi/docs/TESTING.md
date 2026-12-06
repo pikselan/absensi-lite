@@ -28,7 +28,7 @@ Unit/guard tidak memerlukan DB, tetapi `storage/rate_limits` harus writable. Jal
 
 ## Integrasi MySQL (tersedia, BELUM dijalankan di sandbox)
 
-Siapkan DB **baru dan kosong** dengan nama misalnya `absensi_test_20261206`. User DB hanya berhak pada DB uji tersebut. Jangan gunakan DB produksi. Isi environment DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME melalui environment shell/file konfigurasi terlindungi. DB_NAME wajib diawali `absensi_test_`; script menolak DB yang sudah ada tabelnya dan tidak menghapus tabel/data.
+Siapkan DB **baru dan kosong** dengan nama misalnya `absensi_test_20261206`. User DB hanya berhak pada DB uji tersebut. Jangan gunakan DB produksi. Daftarkan koneksi DB uji di registry privat TENANTS_FILE dan pilih kode instansi melalui TENANT_ID. Nama database wajib diawali `absensi_test_`; script menolak DB yang sudah ada tabelnya dan tidak menghapus tabel/data.
 
 ```sh
 php tests/integration.php
@@ -37,3 +37,11 @@ php tests/integration.php
 Script membuat skema dan fixture uji, memeriksa check-in, retry idempoten, konflik ID, satu check-in per hari, jendela duplikat, kartu asing/nonaktif, anggota nonaktif, check-out dan UID invalid. Data uji dipertahankan agar bisa diperiksa. Untuk mengulang, gunakan DB uji kosong baru. Jangan menjalankan installer sebelum integration script karena script membutuhkan DB kosong.
 
 Sesudah integrasi lulus, lakukan checklist deployment di DEPLOYMENT.md termasuk pengiriman scan bersamaan dengan beberapa proses, retry setelah timeout, dan uji browser per role. Uji minimal satu MySQL/MariaDB target serta PHP versi produksi, bukan hanya WebAssembly.
+
+## Tambahan pengujian multi-instansi
+
+`python3 tests/tenancy.py` telah dijalankan menggunakan PHP WebAssembly: **9 pemeriksaan lulus**, mencakup pemetaan A/B, fail-closed tanpa tenant/kode asing/nonaktif, penolakan path injection dan switching konteks, GET tidak mengganti tenant, serta duplikasi DB di registry. Unit 19 dan guard API 12 juga dijalankan ulang dan lulus.
+
+`tests/isolation.py` tersedia untuk dua database MySQL uji kosong; **belum dijalankan**. Uji browser IDOR, login dua instansi dan token API terhadap DB nyata juga belum dijalankan. Baca MULTI_TENANT.md sebelum deployment/migrasi.
+
+Lint setelah perubahan multi-instansi: **30 file PHP lulus** (runtime WebAssembly). Sintaks dua script Python baru dan JavaScript juga diperiksa. Tidak ada deployment atau perubahan data produksi.

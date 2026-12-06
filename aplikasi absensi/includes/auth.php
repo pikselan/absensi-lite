@@ -64,14 +64,20 @@ function has_permission(string $permission): bool
 /** Wajib login; jika belum, arahkan ke halaman login. */
 function require_login(): void
 {
-    if (current_user() === null) {
+    if (current_user() === null || !valid_tenant_slug($_SESSION['tenant_id'] ?? null) || (current_user()['tenant_id'] ?? null) !== ($_SESSION['tenant_id'] ?? null)) {
+        unset($_SESSION['user'], $_SESSION['tenant_id']);
         redirect('login.php');
+    }
+    try { tenant_context(); }
+    catch (DomainException $error) {
+        session_unset(); session_destroy(); redirect('login.php');
     }
     // Baca ulang role/status setiap request; perubahan hak akses berlaku segera.
     $stmt = get_db()->prepare('SELECT u.id, u.name, u.username, u.email, u.role_id, r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.is_active=1');
     $stmt->execute([current_user()['id']]);
     $fresh = $stmt->fetch();
     if (!$fresh) { session_unset(); session_destroy(); redirect('login.php'); }
+    $fresh['tenant_id'] = tenant_context()['slug'];
     $_SESSION['user'] = $fresh;
     // Timeout idle: keluar otomatis jika tidak aktif terlalu lama.
     $lastActive = (int) ($_SESSION['last_active'] ?? time());

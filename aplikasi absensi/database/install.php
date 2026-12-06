@@ -2,9 +2,11 @@
 /** Instalasi CLI untuk database KOSONG. Tidak pernah drop/migrasi data. */
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/tenancy.php';
 try {
-    $db = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', env('DB_HOST','127.0.0.1'), env('DB_PORT','3306'), env('DB_NAME','absensi_lite')), env('DB_USER'), env('DB_PASS'), [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES=>false]);
+    $tenant = tenant_context();
+    $db = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $tenant['db_host'], $tenant['db_port'], $tenant['db_name']), $tenant['db_user'], $tenant['db_pass'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES=>false]);
+    fwrite(STDOUT, 'Instansi: ' . $tenant['slug'] . ' (' . $tenant['name'] . ")\n");
     if ($db->query('SHOW TABLES')->fetchColumn() !== false) {
         throw new RuntimeException('Database tidak kosong. Installer menolak mengubah data. Gunakan database baru.');
     }

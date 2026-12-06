@@ -1,5 +1,7 @@
 # Arsitektur dan aturan sistem
 
+**Multi-instansi: database-per-tenant**, dengan registry privat, login berkode instansi dan header API X-Tenant-Id. Owner/RBAC serta seluruh tabel terpisah per database. Lihat MULTI_TENANT.md.
+
 PHP Native server-rendered, PDO MySQL prepared statements asli, Tailwind CDN, Vanilla JavaScript. Form menggunakan POST + CSRF + redirect + flash. Dashboard diperbarui lewat Fetch setiap 30 detik saat tab aktif, tanpa SPA. Tidak ada dependensi npm/Composer untuk produksi.
 
 ## Struktur
@@ -60,7 +62,7 @@ Role/status pengguna dibaca ulang setiap request. Akun sendiri tidak dapat dinon
 
 Lock settings menyerialkan scan lintas perangkat, tepat untuk skala kecil dan memastikan transaksi atomik tanpa layanan tambahan. Penolakan bisnis disimpan; request malformed/tidak terautentikasi/perangkat nonaktif ditolak sebelum engine, tidak menjadi attendance record. Payload audit hanya UID+Transaction ID; token tidak disimpan dalam payload.
 
-Waktu DB dan PHP disamakan dengan zona terpilih. Zona waktu dikunci setelah ada record, sehingga histori lokal tidak bergeser tanpa migrasi. Indonesia (WIB/WITA/WIT) didukung. Tidak ada jadwal hari libur/shift, penghitungan tidak hadir, multi-tenant atau sinkronisasi offline firmware pada versi ini. Laporan menghitung transaksi sukses yang ada, bukan asumsi jumlah hari kerja.
+Waktu DB dan PHP disamakan dengan zona terpilih. Zona waktu dikunci setelah ada record, sehingga histori lokal tidak bergeser tanpa migrasi. Indonesia (WIB/WITA/WIT) didukung. Tidak ada jadwal hari libur/shift, penghitungan tidak hadir, sinkronisasi offline firmware pada versi ini. Laporan menghitung transaksi sukses yang ada, bukan asumsi jumlah hari kerja.
 
 ## Operasional keamanan
 
