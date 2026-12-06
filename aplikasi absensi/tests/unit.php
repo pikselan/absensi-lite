@@ -29,29 +29,14 @@ check(csrf_validate(), 'CSRF valid');
 $_POST['csrf_token'] = 'salah';
 check(!csrf_validate(), 'CSRF salah ditolak');
 check(csv_safe('=1+1') === "'=1+1" && csv_safe('Budi') === 'Budi', 'CSV formula injection');
-foreach (['superadmin'=>true,'admin'=>true,'anggota'=>false,'owner'=>false,'operator'=>false,'viewer'=>false] as $role=>$allowed) {
-    $_SESSION['auth_scope'] = $role === 'superadmin' ? 'platform' : 'group';
-    $_SESSION['user'] = ['id'=>1,'role_name'=>$role];
+foreach (['owner'=>true,'admin'=>true,'operator'=>false,'viewer'=>false] as $role=>$allowed) {
+    $_SESSION['user'] = ['role_name'=>$role];
     check(has_permission('devices.create') === $allowed, 'izin perangkat ' . $role);
 }
-$_SESSION['auth_scope'] = 'platform'; $_SESSION['user'] = ['id'=>1,'role_name'=>'superadmin'];
-check(has_permission('groups.view') && has_permission('users.manage') && local_actor_id() === null, 'superadmin global dan FK actor null');
-$_SESSION['auth_scope'] = 'group';
-check(!has_permission('groups.view') && !has_permission('users.manage'), 'role superadmin lokal ditolak');
-$_SESSION['user'] = ['id'=>1,'role_name'=>'admin'];
-check(has_permission('users.manage') && !has_permission('groups.view') && !has_permission('personal.view'), 'admin hanya grup');
-$_SESSION['user'] = ['id'=>2,'role_name'=>'anggota','member_id'=>7];
-check(has_permission('personal.view'), 'anggota akses pribadi');
-foreach (array_keys(permission_map()) as $permission) {
-    if ($permission !== 'personal.view') { check(!has_permission($permission), 'anggota dilarang ' . $permission); }
-}
-check(valid_local_identity(['is_active'=>1,'role_name'=>'anggota','member_id'=>7]), 'anggota tertaut valid');
-check(!valid_local_identity(['is_active'=>1,'role_name'=>'anggota','member_id'=>null]), 'anggota tanpa tautan ditolak');
-check(!valid_local_identity(['is_active'=>1,'role_name'=>'superadmin','member_id'=>null]), 'superadmin dari DB grup ditolak');
-check(!valid_local_identity(['is_active'=>1,'role_name'=>'owner','member_id'=>null]), 'legacy wajib migrasi');
-check(!valid_local_identity(['is_active'=>0,'role_name'=>'admin','member_id'=>null]), 'admin nonaktif ditolak');
-check(valid_local_identity(['is_active'=>1,'role_name'=>'admin','member_id'=>null]), 'admin tanpa tautan valid');
-check(!valid_local_identity(['is_active'=>1,'role_name'=>'admin']), 'skema tanpa member_id wajib migrasi');
+$_SESSION['user'] = ['role_name'=>'operator'];
+check(has_permission('members.edit') && !has_permission('members.deactivate') && !has_permission('users.manage'), 'batas operator');
+$_SESSION['user'] = ['role_name'=>'viewer'];
+check(has_permission('reports.view') && !has_permission('reports.export') && !has_permission('settings.edit'), 'viewer read-only');
 $key = 'test_' . bin2hex(random_bytes(8));
 check(rate_limit_hit($key, 2, 60) && rate_limit_hit($key, 2, 60) && !rate_limit_hit($key, 2, 60), 'rate limit');
 unlink(__DIR__ . '/../storage/rate_limits/' . hash('sha256', $key) . '.json');

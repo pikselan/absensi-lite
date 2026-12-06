@@ -1,32 +1,31 @@
-# Deployment dan operasional
-
-Baca MULTI_TENANT.md untuk model tiga akun dan **upgrade aman**. Tidak ada akses VPS/domain/kredensial produksi pada sesi implementasi; deployment belum dilakukan.
+# Instalasi dan deployment
 
 ## Prasyarat
 
-PHP 8.2+ dengan PDO MySQL, JSON, session/password/random; MySQL 8.0+ atau MariaDB 10.6+ (InnoDB/utf8mb4); Apache 2.4+rewrite atau Nginx+PHP-FPM; TLS valid dan NTP. Browser pengguna membutuhkan akses internet untuk Tailwind CDN.
+- PHP 8.2+ dengan `pdo_mysql`, JSON, session, random, password hashing.
+- MySQL 8.0+ atau MariaDB 10.6+, InnoDB, utf8mb4.
+- Apache 2.4 + mod_rewrite (AllowOverride All) **atau** Nginx + PHP-FPM.
+- Domain, TLS valid, waktu VPS sinkron NTP. Tailwind CDN memerlukan internet pada browser pengguna.
+- Repo tidak berisi akses SSH/domain/database produksi. Deployment aktual harus dilakukan di VPS yang tersedia, bukan dianggap sudah selesai.
 
-## Instalasi baru
+## Database dan konfigurasi
 
-1. Backup konfigurasi server sebelum mengganti document root. Siapkan satu DB platform kosong dan satu DB kosong per grup. Semua user/grant dibatasi database masing-masing.
-2. Deploy isi `aplikasi absensi/` ke misalnya `/var/www/absensi`. Jangan mempublikasikan root repository/firmware.
-3. Salin `.env.example` ke `.env` tanpa menimpa konfigurasi lama. Isi `CONTROL_DB_*`; set TENANTS_FILE ke registry privat di luar document root, berdasarkan `config/tenants.example.json`. Isi koneksi setiap grup. `APP_ENV=production`, `APP_DEBUG=0`.
-4. `.env`/registry permission 640, milik deploy/grup PHP, tidak writable web worker. Kode read-only. Hanya `storage/rate_limits` writable oleh PHP, permission 700. Jangan chmod 777.
-5. `php database/install-control.php` membuat Superadmin. `TENANT_ID=kantor-a php database/install.php` membuat Admin grup A; ulangi B. Semua installer CLI saja, menolak database berisi. Password ditanyakan (input terlihat; gunakan terminal privat), tidak ada password default.
-6. Instalasi/migrasi memakai user DDL sementara yang dibatasi DB target. Runtime platform/grup hanya SELECT/INSERT/UPDATE, tidak DROP/ALTER/CREATE. Jangan gunakan root DB sebagai user aplikasi.
-7. Konfigurasikan HTTPS/routing/proteksi internal. Login Superadmin atau Admin sesuai jenis login. Admin menambahkan anggota kemudian akun Anggota tertaut. Tetapkan zona waktu grup sebelum record pertama. Setiap perangkat wajib X-Tenant-Id selain Device ID/token.
-
-## Upgrade versi lama
-
-**Jangan pakai installer grup pada DB lama.** Maintenance → backup terverifikasi DB/config/registry → daftarkan DB lama sebagai grup → buat DB platform baru → `TENANT_ID=kode php database/migrate-roles.php --backup-confirmed` per grup → tautkan/aktifkan akun Anggota → uji → buka maintenance. Langkah lengkap, pemetaan role dan mode `.env` single-group ada di MULTI_TENANT.md. Jangan drop tabel untuk mengatasi error konflik. DDL tidak atomik; migrator resumable tetapi wajib backup.
+1. Backup database, `.env`, serta konfigurasi web server lama sebelum mengganti aplikasi. Simpan backup di luar document root, akses terbatas. Uji restore di database terpisah.
+2. Buat database kosong dengan utf8mb4. Buat user instalasi yang hanya berhak pada database tersebut. **Jangan menjalankan installer pada database produksi yang sudah berisi tabel.**
+3. Salin folder `aplikasi absensi` ke path aplikasi, misalnya `/var/www/absensi`. Folder firmware tidak dipublikasikan.
+4. `cp .env.example .env`; isi DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS; pilih APP_TIMEZONE. `APP_ENV=production`, `APP_DEBUG=0`.
+5. `chmod 640 .env`; pemilik deploy, grup PHP-FPM. Kode read-only bagi web worker, hanya `storage/rate_limits` writable (`chmod 700`, pemilik web worker). Jangan gunakan chmod 777.
+6. Dari folder aplikasi: `php database/install.php`. Installer meminta akun Owner, memvalidasi input, dan menolak database tidak kosong. Input password terlihat: gunakan terminal privat. DDL MySQL tidak atomik; bila gagal parsial, inspeksi database uji dan gunakan database kosong baru, jangan menghapus data produksi.
+7. Setelah instalasi, gunakan akun DB runtime dengan SELECT, INSERT, UPDATE pada database aplikasi; tidak perlu DROP/ALTER/CREATE. Installer bukan migrator. Untuk perubahan skema berikutnya gunakan migrasi terencana dan backup.
+8. Tentukan zona waktu website di Pengaturan **sebelum transaksi pertama**. Waktu tersimpan sebagai DATETIME zona sistem terpilih. Setelah ada transaksi, perubahan zona waktu ditolak untuk menghindari kerusakan interpretasi histori; migrasi zona waktu butuh konversi data terencana. Jendela jam hanya mendukung hari yang sama, tidak melewati tengah malam, tidak tumpang-tindih.
 
 ## Apache
 
-DocumentRoot `/var/www/absensi`, `AllowOverride All`, `Require all granted`. Aktifkan mod_rewrite/PHP-FPM dan `.htaccess` yang disertakan. Aturan memblokir dotfiles serta direktori config/includes/src/database/storage/docs/tests. Gunakan virtual host TLS, redirect HTTP di virtual host terpisah. Uji `apachectl configtest` sebelum reload.
+DocumentRoot `/var/www/absensi`, `AllowOverride All`, `Require all granted`. Aktifkan rewrite dan PHP-FPM. `.htaccess` yang disertakan menolak akses internal/dotfiles serta memetakan endpoint tanpa `.php`. Gunakan virtual host HTTPS; redirect HTTP ke HTTPS di virtual host terpisah. Jangan melayani aplikasi dari root repository.
 
 ## Nginx + PHP-FPM
 
-Contoh digabung ke konfigurasi TLS Anda; sesuaikan domain/root/socket/sertifikat yang valid. Backup konfigurasi lama, uji `nginx -t` sebelum reload.
+Gabungkan contoh berikut ke blok server TLS yang sudah dikonfigurasi sertifikatnya. Sesuaikan domain/root/socket PHP. Backup konfigurasi lama sebelum mengubahnya. Tidak disertakan sertifikat atau domain fiktif yang dianggap aktif.
 
 ```nginx
 server {
@@ -34,12 +33,14 @@ server {
     server_name DOMAIN_ANDA;
     root /var/www/absensi;
     index index.php;
-    # ssl_certificate dan ssl_certificate_key: sertifikat valid milik Anda.
+    # ssl_certificate dan ssl_certificate_key: gunakan sertifikat valid Anda.
     client_max_body_size 1m;
+
     location ~ /\. { deny all; }
     location ~ ^/(config|includes|src|database|storage|docs|tests)(/|$) { deny all; }
     location ~ ^/api/(bootstrap|device_auth)\.php$ { deny all; }
     location ~* \.(sql|log|bak|ini|md)$ { deny all; }
+
     location / {
         rewrite ^/api/v1/device/(health|heartbeat)/?$ /api/v1/device/$1.php last;
         rewrite ^/api/v1/attendance/scan/?$ /api/v1/attendance/scan.php last;
@@ -55,24 +56,26 @@ server {
 }
 ```
 
-Reverse proxy: default TRUST_PROXY=0. Aktifkan hanya jika origin dibatasi ke proxy tepercaya dan proxy menimpa X-Forwarded-Proto, bukan meneruskan nilai klien. Jangan log token/header request. Aktifkan HSTS setelah TLS terverifikasi.
+Uji `nginx -t` atau `apachectl configtest` sebelum reload, jangan restart membabi buta. HTTPS redirect dapat disiapkan pada blok port 80 terpisah. Endpoint `.php` langsung juga tetap dilindungi autentikasi.
 
-## Checklist sebelum produksi
+Reverse proxy: default `TRUST_PROXY=0`. Hanya aktifkan jika origin dibatasi firewall ke proxy tepercaya dan proxy **menimpa** X-Forwarded-Proto. Jangan percaya header dari internet langsung. Jangan log header/token request. Aktifkan HSTS setelah TLS teruji.
 
-- Semua grup: jumlah anggota/kartu/perangkat/record sebelum/sesudah migrasi tetap sama. Sampel histori/waktu cocok. Uji migrasi ulang idempoten di staging.
-- Superadmin: login tanpa grup; ringkasan/Audit seluruh grup; masuk A, B, grup nonaktif; CRUD semua modul, CSV dan FK actor NULL/deskripsi audit benar. DB grup bermasalah ditandai tanpa membocorkan credential/error internal.
-- Admin A/B pada profil browser terpisah: hanya DB masing-masing. Ubah tenant_id/id/filter URL/POST, CSV, reset password, role/member link: tidak dapat menjangkau grup lain, console platform atau membuat role superadmin.
-- Anggota A1/A2/B1: login hanya jika aktif dan tertaut, profil/kartu/riwayat/total hanya pribadi. Ubah member_id/id/tenant_id/export: tidak memengaruhi identitas. POST ke personal ditolak; akses langsung semua halaman pengelolaan ditolak. Nonaktifkan akun/anggota atau ubah tautan: sesi berikutnya diperbarui/ditolak.
-- Reset password mencabut sesi lama; perubahan role langsung berlaku. Sesi versi lama harus login ulang. Admin terakhir tidak bisa dihapus haknya. Superadmin pindah grup: submit form tab lama gagal CSRF, bukan memutasi grup baru.
-- Token perangkat tampil sekali, refresh tidak menampilkan lagi; reset membatalkan token lama. Auth semua endpoint, termasuk X-Tenant-Id salah/kosong. ID/token A di B ditolak. Duplikasi Transaction ID antar grup independen.
-- Scan bersamaan, retry setelah timeout, kartu asing/nonaktif, anggota nonaktif, jendela jam/terlambat, scan lintas kartu satu anggota, satu check-in/out per hari.
-- Heartbeat 60 detik, offline >180 detik. Health/scan valid juga memperbarui last seen. Cocokkan waktu server, dashboard, laporan dan CSV.
-- CSRF, XSS, formula CSV, expiry, limiter login/API, error DB umum, file privat `/.env`, `/config/tenants.json`, `/database/`, `/tests/`, `/storage/` ditolak 403/404.
+## Verifikasi pasca-deploy (wajib)
+
+- Login Owner; buat Admin, Operator, Viewer. Pastikan akses menu dan POST langsung dibatasi.
+- Buat/edit anggota, kartu unik, beberapa kartu per anggota; nonaktifkan dan aktifkan kembali.
+- Daftarkan perangkat; salin token sekali; refresh memastikan token tidak tampil lagi; reset memastikan token lama ditolak.
+- Uji ketiga endpoint sesuai API.md lewat HTTPS. Uji retry ID sama, konflik UID/perangkat lain, kartu asing/nonaktif, anggota nonaktif, dan dua scan bersamaan.
+- Uji jendela jam, keterlambatan, hanya satu check-in/out/hari, dan duplikat lintas kartu milik anggota sama.
+- Heartbeat setiap 60 detik: online; hentikan >180 detik: offline. Health/scan ikut memperbarui last seen.
+- Cocokkan tanggal/waktu record, dashboard, filter, rekap dan CSV. Coba nama `=1+1` untuk memastikan CSV aman.
+- Pastikan `/.env`, `/database/schema.sql`, `/storage/`, `/includes/auth.php` dan `/tests/unit.php` menghasilkan 403/404.
+- Uji expiry sesi, akun nonaktif, perubahan role, CSRF, escaping HTML, rate limit, dan error DB tanpa detail internal.
 
 ## Pemeliharaan
 
-Backup terenkripsi harian tiap DB grup **dan DB platform** memakai mysqldump --single-transaction dengan file kredensial terbatas (bukan password argumen CLI). Uji restore berkala dan terapkan retensi sesuai kebijakan. Dump/config backup jangan di Git/document root. Tidak ada penghapusan otomatis histori absensi.
-
-Cron harian hanya untuk file limiter: `find /var/www/absensi/storage/rate_limits -type f -name '*.json' -mmin +1440 -delete`. Jangan menjalankan cleanup di seluruh repo. Gunakan OPcache, log rotation, memory_limit sesuai VPS (mis.128M), dan monitor TLS/latency. Limiter file ditujukan single server; ringkasan platform membuat koneksi per grup, sehingga ukur latency pada jumlah grup besar. Query laporan dipaginasi, CSV streaming; batasi periode data besar.
-
-Akun Superadmin/credential recovery dikelola operator platform melalui prosedur privat server/DB dengan password_hash PHP (bukan password SQL mentah). Tidak ada pengelolaan akun platform oleh Admin grup atau tombol pemulihan palsu. Jangan menonaktifkan satu-satunya akun platform tanpa prosedur recovery teruji.
+- Backup terenkripsi harian menggunakan `mysqldump --single-transaction`, kredensial via file konfigurasi terlindungi (bukan argumen CLI). Uji restore berkala. Jangan taruh dump di Git/document root.
+- Batasi retensi audit/absensi sesuai kebijakan organisasi; tidak ada penghapusan otomatis data absensi.
+- Bersihkan file limiter kedaluwarsa melalui cron harian: `find /var/www/absensi/storage/rate_limits -type f -name '*.json' -mmin +1440 -delete`. Jalankan hanya di path tersebut, jangan seluruh repository.
+- Aktifkan OPcache, log rotation, PHP memory_limit yang sesuai (mis. 128M), dan HTTPS monitoring. Pembacaan daftar menggunakan pagination; query tanggal memakai range index. CSV ditulis baris per baris, rekap menggunakan pagination. Batasi periode untuk data besar.
+- Lock transaksi scan singkat pada singleton pengaturan menjamin serialisasi lintas perangkat untuk VPS kecil. Untuk volume besar ukur latency sebelum memperluas sistem. Limiter file ditujukan satu server, bukan multi-node.

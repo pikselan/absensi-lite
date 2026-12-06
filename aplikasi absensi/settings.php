@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ':dup' => max(0, (int) ($_POST['duplicate_window_seconds'] ?? 60)),
         ':outside' => isset($_POST['allow_outside_window']) ? 1 : 0,
         ':sys' => post_param('system_name'),
-        ':by' => local_actor_id(),
+        ':by' => current_user()['id'],
     ];
 
     // Validasi dasar: zona waktu harus dikenal PHP, jam harus format HH:MM.

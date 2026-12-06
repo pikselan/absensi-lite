@@ -7,9 +7,3 @@ node_modules/
 **/storage/*.log
 *.sql.gz
 *.bak
-
-# Registry tenant berisi kredensial privat
-**/tenants.json
-
-__pycache__/
-*.pyc

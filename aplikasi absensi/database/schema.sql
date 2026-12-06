@@ -4,16 +4,16 @@
 -- Engine: InnoDB | Charset: utf8mb4 | Collation: utf8mb4_unicode_ci
 -- Cara pakai:
 --   1. Salin file ini ke VPS, lalu jalankan:
---        mysql -u <user> -p --database=<DB_KOSONG> < schema.sql
+--        mysql -u <user> -p < schema.sql
 --      ATAU jalankan installer:  php database/install.php
---   2. Buat user admin pertama lewat installer (password di-hash
+--   2. Buat user owner pertama lewat installer (password di-hash
 --      dengan password_hash() PHP). Jangan isi password mentah di SQL.
 -- ============================================================
 
 -- Instalasi baru saja. Tidak menghapus atau mengganti tabel yang sudah ada.
 
 -- ------------------------------------------------------------
--- 1. roles — peran pengguna (admin, anggota)
+-- 1. roles — peran pengguna (owner, admin, operator, viewer)
 -- ------------------------------------------------------------
 CREATE TABLE roles (
   id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -30,7 +30,6 @@ CREATE TABLE roles (
 CREATE TABLE users (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
   role_id       INT UNSIGNED NOT NULL,
-  member_id     INT UNSIGNED NULL,
   name          VARCHAR(100) NOT NULL,
   username      VARCHAR(50)  NOT NULL,
   email         VARCHAR(150) NOT NULL,
@@ -40,7 +39,6 @@ CREATE TABLE users (
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_users_member (member_id),
   UNIQUE KEY uq_users_username (username),
   UNIQUE KEY uq_users_email (email),
   KEY idx_users_role (role_id),
@@ -198,14 +196,14 @@ CREATE TABLE activity_logs (
 -- Seed: roles + pengaturan default
 -- ------------------------------------------------------------
 INSERT INTO roles (id, name, description) VALUES
-  (1, 'admin', 'Administrator grup'),
-  (2, 'anggota', 'Akses data pribadi saja');
+  (1, 'owner',    'Pemilik sistem — akses penuh termasuk manajemen user'),
+  (2, 'admin',    'Administrator — kelola anggota, kartu, perangkat, laporan, pengaturan'),
+  (3, 'operator', 'Operator — kelola anggota & kartu, lihat perangkat & laporan'),
+  (4, 'viewer',   'Viewer — hanya melihat (read-only)');
 
 INSERT INTO attendance_settings (id) VALUES (1);
 
 -- ------------------------------------------------------------
--- Catatan: user admin pertama dibuat lewat database/install.php
+-- Catatan: user owner pertama dibuat lewat database/install.php
 -- agar password ter-hash dengan password_hash() PHP.
 -- ------------------------------------------------------------
-
-ALTER TABLE users ADD CONSTRAINT fk_users_member FOREIGN KEY (member_id) REFERENCES members(id) ON UPDATE CASCADE ON DELETE RESTRICT;

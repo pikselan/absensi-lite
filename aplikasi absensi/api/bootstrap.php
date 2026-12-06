@@ -20,13 +20,6 @@ if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'appli
     api_json(415, ['success' => false, 'status' => 'invalid_content_type', 'message' => 'Gunakan application/json.']);
 }
 $body = api_read_json();
-// Routing wajib sebelum query/auth; token diverifikasi di DB instansi tersebut.
-$tenantId = $_SERVER['HTTP_X_TENANT_ID'] ?? null;
-if (!valid_tenant_slug($tenantId)) {
-    api_json(401, ['success'=>false, 'status'=>'unauthorized', 'message'=>'Kredensial instansi/perangkat tidak valid.']);
-}
-try { tenant_context($tenantId); }
-catch (DomainException $error) { api_json(401, ['success'=>false, 'status'=>'unauthorized', 'message'=>'Kredensial instansi/perangkat tidak valid.']); }
 $device = api_authenticate_device($body);
 if (isset($body['firmware_version']) && (!is_string($body['firmware_version']) || strlen($body['firmware_version']) > 50)) {
     api_json(422, ['success' => false, 'status' => 'invalid', 'message' => 'Versi firmware tidak valid.']);

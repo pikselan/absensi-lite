@@ -2,12 +2,6 @@
 
 Base URL: `https://DOMAIN-ANDA`. Gunakan TLS valid dan verifikasi sertifikat di firmware. Jangan kirim token ke browser/pihak lain atau menyimpan token dalam log. Waktu ESP32 diabaikan; semua transaksi menggunakan waktu server.
 
-## Isolasi instansi
-
-**Wajib pada semua endpoint:** header `X-Tenant-Id: kantor-a`. Kode harus sesuai instansi saat perangkat didaftarkan. Tanpa kode, kode tidak dikenal/nonaktif, atau token salah instansi: ditolak (401; perangkat nonaktif tetap 403). Kode instansi bukan pengganti token. Tidak ada fallback database global. Data dan Transaction ID independen antar instansi. Lihat MULTI_TENANT.md untuk migrasi instalasi lama.
-
-Akun web Superadmin/Admin/Anggota bukan autentikasi perangkat. Superadmin mengakses data lewat console website; token perangkat tetap hanya berlaku pada satu grup. Portal Anggota tidak memiliki endpoint mutasi atau akses daftar/CSV umum. Pergantian model role tidak mengubah format scan/heartbeat selain kewajiban kode grup yang sudah ada.
-
 ## Semua endpoint
 
 - Metode **POST**, `Content-Type: application/json`.
@@ -120,7 +114,6 @@ Contoh uji (gunakan kredensial perangkat uji; jangan menyimpan token asli di she
 ```sh
 curl -X POST 'https://DOMAIN-ANDA/api/v1/device/health' \
   -H 'Content-Type: application/json' \
-  -H "X-Tenant-Id: $TENANT_ID" \
   -H "X-Device-Id: $DEVICE_ID" -H "X-Device-Token: $DEVICE_TOKEN" -d '{}'
 ```
 

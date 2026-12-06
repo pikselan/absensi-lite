@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':dept' => $dept !== '' ? $dept : null,
                     ':pos' => $pos !== '' ? $pos : null,
                     ':status' => 'active', ':notes' => $notes !== '' ? $notes : null,
-                    ':by' => local_actor_id(),
+                    ':by' => current_user()['id'],
                 ]);
                 $newId = (int) $db->lastInsertId();
                 log_activity('member.create', 'member', (string) $newId, 'Menambah anggota ' . $code . ' (' . $name . ')');

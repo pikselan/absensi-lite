@@ -1,54 +1,41 @@
-# Absensi Lite — Absensi RFID Multi Grup
+# Absensi Lite — Sistem Absensi RFID
 
-PHP Native, PDO MySQL/MariaDB, Tailwind CDN, Vanilla JavaScript dan Fetch. Fokus website/backend API; firmware ESP32 belum dikerjakan.
+Website dan backend REST API PHP Native + MySQL/MariaDB untuk perangkat pembaca RFID ESP32.
 
-## Tiga jenis akun
+## Folder proyek
 
-| Akun | Akses |
-|---|---|
-| **Superadmin** | Login platform tanpa kode grup. Ringkasan seluruh grup, audit lintas grup, dan akses pengelolaan seluruh data dengan memilih grup. |
-| **Admin** | Login dengan kode grup. Kelola anggota, kartu, perangkat, akun Admin/Anggota, laporan, pengaturan dan audit **grup sendiri**. |
-| **Anggota** | Login dengan kode grup. **Hanya baca data pribadi**: identitas, kartu dan riwayat absensinya. Tidak dapat mengakses daftar orang lain, CSV grup, pengaturan atau pengelolaan akun. |
+- **[`aplikasi absensi/`](aplikasi%20absensi/)** — website, API, skema database, installer CLI, pengujian, dan dokumentasi.
+- **[`firmware esp32/`](firmware%20esp32/)** — disiapkan untuk tahap terpisah; firmware belum dikerjakan.
 
-Akun platform ada di database terpisah. Data tiap grup tetap terpisah secara fisik di database masing-masing; tidak ada penggabungan/penghapusan data lama. Satu akun Anggota wajib ditautkan ke satu data anggota dalam grupnya.
+## Fitur yang diimplementasikan
 
-## Struktur
+- Login Owner/Admin/Operator/Viewer, RBAC, session, CSRF, password hashing.
+- Dashboard dengan pembaruan Fetch, ringkasan kehadiran, monitoring online/offline.
+- Manajemen anggota, beberapa kartu unik per anggota, aktivasi/nonaktif sesuai role.
+- Registrasi perangkat dengan token acak yang di-hash dan ditampilkan sekali, reset token.
+- API health/heartbeat/scan berautentikasi, JSON/HTTPS, rate limit.
+- Mesin absensi dengan transaksi DB, retry idempoten, validasi kartu/anggota/jam, duplikat dan keterlambatan.
+- Riwayat dengan filter, rekap berhalaman, ekspor CSV, pengaturan, pengguna, audit log.
 
-- `aplikasi absensi/`: website, API health/heartbeat/scan, mesin absensi, installer, migrasi, tes dan dokumentasi.
-- `firmware esp32/`: disiapkan untuk tahap selanjutnya, tanpa kode firmware.
+## Mulai menggunakan
 
-## Instalasi baru
+Memerlukan PHP 8.2+, PDO MySQL, MySQL 8/MariaDB 10.6+, serta Apache/Nginx dengan HTTPS.
 
-Memerlukan PHP 8.2+ dan PDO MySQL, MySQL 8/MariaDB 10.6+, Apache/Nginx + TLS.
+1. Buat database **kosong** dan user DB terbatas.
+2. Masuk `cd 'aplikasi absensi'`, salin `.env.example` menjadi `.env`, isi konfigurasi privat.
+3. Jalankan `php database/install.php` untuk skema dan Owner pertama. Installer tidak menghapus atau menimpa database yang sudah berisi tabel.
+4. Konfigurasikan document root ke folder aplikasi, bukan root repository. Aktifkan aturan proteksi internal dan routing API.
+5. Login, tentukan zona waktu/jam sebelum transaksi pertama, tambah anggota/kartu/perangkat, lalu uji melalui HTTPS.
 
-1. Siapkan **database platform kosong** dan database **kosong untuk tiap grup**, dengan user/kredensial berbeda dan grant terbatas.
-2. Di `aplikasi absensi`, salin `.env.example` ke `.env`; isi `CONTROL_DB_*`. Salin `config/tenants.example.json` ke lokasi privat, isi koneksi setiap grup, dan set `TENANTS_FILE` ke path itu.
-3. `php database/install-control.php` membuat akun **Superadmin**, tanpa password default.
-4. `TENANT_ID=kantor-a php database/install.php` membuat tabel dan **Admin grup** A. Ulangi untuk B.
-5. Atur document root ke folder aplikasi, bukan root repo. Terapkan proteksi internal, routing API dan HTTPS sesuai panduan.
-6. Login Superadmin untuk seluruh grup atau Admin/Anggota dengan kode grup. Admin menambah data anggota lalu akun Anggota yang ditautkan secara eksplisit.
+Ikuti panduan lengkap sebelum membuka akses publik:
 
-## Upgrade dari versi sebelumnya (penting)
-
-**Jangan menjalankan installer pada database yang sudah berisi data.** Aktifkan maintenance, backup database/config dan uji restore dahulu.
-
-```sh
-# Ulangi untuk setiap database grup yang sudah ada
-TENANT_ID=kantor-a php database/migrate-roles.php --backup-confirmed
-```
-
-Owner lama menjadi Admin grup. Operator/Viewer/role lokal lain menjadi akun Anggota **nonaktif**, tanpa tebakan identitas; Admin harus menautkannya lalu mengaktifkan. Tidak ada akun lokal yang otomatis menjadi Superadmin. Buat Superadmin memakai database platform baru. Sesi lama wajib login ulang.
-
-`.env` single-group lama (`DB_NAME`, `DB_USER`, dll.) masih dapat dipakai sebagai satu grup `utama` bila registry belum ada dan TENANTS_FILE tidak diset. Untuk multi-grup gunakan registry privat. Lihat panduan transisi sebelum menjalankan perintah.
-
-## Dokumen
-
-- [Multi grup, role dan migrasi data lama](aplikasi%20absensi/docs/MULTI_TENANT.md)
-- [Deployment dan operasional](aplikasi%20absensi/docs/DEPLOYMENT.md)
-- [Arsitektur dan ERD](aplikasi%20absensi/docs/ARCHITECTURE.md)
+- [Deployment dan checklist operasional](aplikasi%20absensi/docs/DEPLOYMENT.md)
 - [Kontrak REST API ESP32](aplikasi%20absensi/docs/API.md)
-- [Pengujian dan keterbatasan verifikasi](aplikasi%20absensi/docs/TESTING.md)
+- [Arsitektur, ERD, aturan, dan role](aplikasi%20absensi/docs/ARCHITECTURE.md)
+- [Pengujian dan batas verifikasi](aplikasi%20absensi/docs/TESTING.md)
 
-## Status
+## Status verifikasi
 
-Kode tersedia beserta pengujian otomatis. Hasil tes yang benar-benar dijalankan tercatat di TESTING.md. Pengujian MySQL/MariaDB, migrasi pada data nyata, browser produksi dan deployment masih harus diverifikasi di lingkungan target; sandbox tidak memiliki server database atau akses VPS. Tidak ada perubahan data/config produksi.
+Lint 29 file PHP, 19 pemeriksaan unit, 12 pemeriksaan guard API, dan pemeriksaan sintaks JavaScript lulus di sandbox. PHP diuji memakai runtime WebAssembly, bukan PHP-FPM produksi. **Pengujian integrasi MySQL/browser dan deployment belum dijalankan** karena database serta akses VPS belum tersedia. Script integrasi dan checklist tersedia; jangan menganggap instalasi produksi sudah tervalidasi.
+
+Tidak ada commit/push otomatis atau perubahan konfigurasi/data produksi. Tidak ada akun/password default yang ditanam dalam kode.

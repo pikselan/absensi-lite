@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([
                     ':did' => $deviceId, ':name' => $name,
                     ':hash' => password_hash($token, PASSWORD_DEFAULT),
-                    ':by' => local_actor_id(),
+                    ':by' => current_user()['id'],
                 ]);
                 $newId = (int) $db->lastInsertId();
                 log_activity('device.create', 'device', (string) $newId, 'Registrasi perangkat ' . $deviceId . ' (' . $name . ')');
@@ -163,7 +163,7 @@ require __DIR__ . '/includes/layout_header.php';
     <h2 class="font-semibold text-yellow-900">Token Perangkat Baru — Salin Sekarang!</h2>
     <p class="text-sm text-yellow-800 mt-1">
       Token ini <strong>hanya ditampilkan sekali</strong> dan tidak dapat dilihat kembali.
-      Masukkan ke firmware ESP32 bersama Device ID dan kode instansi <strong><?= e(tenant_context()['slug']) ?></strong> (header X-Tenant-Id) berikut:
+      Masukkan ke firmware ESP32 bersama Device ID berikut:
     </p>
     <div class="mt-3 space-y-2 text-sm">
       <div class="flex flex-wrap items-center gap-2">

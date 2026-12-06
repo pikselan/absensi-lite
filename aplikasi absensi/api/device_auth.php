@@ -61,7 +61,7 @@ function api_authenticate_device(array $body): array
     // Rate limit per perangkat.
     $max = (int) env('API_RATE_MAX', '120');
     $window = (int) env('API_RATE_WINDOW', '60');
-    if (!rate_limit_hit('api_' . tenant_context()['slug'] . '_' . $deviceId, $max, $window)) {
+    if (!rate_limit_hit('api_' . $deviceId, $max, $window)) {
         api_json(429, ['success' => false, 'status' => 'rate_limited', 'message' => 'Terlalu banyak request. Coba lagi nanti.']);
     }
 
