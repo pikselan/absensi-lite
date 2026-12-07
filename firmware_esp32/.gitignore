@@ -1,0 +1,8 @@
+.pio/
+.build/
+.secrets/
+*.bin
+*.elf
+*.map
+sdkconfig.*
+!sdkconfig.defaults
